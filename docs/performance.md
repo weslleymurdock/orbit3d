@@ -1,3 +1,5 @@
+> **Architecture rule:** Runtime performance work must preserve the runtime/backend boundary. Do not add Silk.NET or future backend SDK references to `Orbit.Engine`, `Orbit3D.Engine` or gameplay code. Backend-specific optimizations remain in `Orbit3D.Graphics.<Backend>`; expose neutral capabilities/metrics to runtime. Follow the mandatory project layout in [AGENTS.md](../AGENTS.md).
+
 # 3D Performance Rules
 
 ## Target data path

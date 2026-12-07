@@ -1,3 +1,5 @@
+> **Current environment:** .NET SDK `11.0.100`, MAUI `11.0.10`; Windows/Android are developed and validated in the local Windows workspace, while iOS/Mac Catalyst use the macOS VS Code Remote - SSH workspace (currently documented as macOS 27.2 / Apple M4 / Xcode 27.2). Confirm installed toolchain and simulator versions before use. Cloud-device testing is not part of the required workflow; CI is helper-only.
+
 # Orbit3D Development Tooling and Scripts
 
 ## Authoritative Workspace Model

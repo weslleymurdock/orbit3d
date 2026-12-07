@@ -1,3 +1,5 @@
+> **Architecture rule:** Keep Orbit-owned asset models and importer contracts in the runtime layer, importer-specific/native conversion behind the asset-import boundary, and GPU upload in `Orbit3D.Graphics.<Backend>`. Never add Silk.NET or any current/future graphics backend reference to `Orbit3D.Engine` or other runtime projects. New reusable projects follow the mandatory `engine/` layout; sample applications and their independent UI tests belong under `games/`. See [AGENTS.md](../AGENTS.md) and [Architecture](architecture.md).
+
 # 3D Asset Pipeline
 
 ## Assimp role

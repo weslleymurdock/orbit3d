@@ -1,3 +1,5 @@
+> **Current validation model:** Native local/Remote - SSH execution is authoritative. Cloud-device testing is not required; CI and cloud artifacts are not substitutes for platform execution.
+
 # Orbit3D 3D Sample UI Automation and Testing Infrastructure
 
 This document is the authoritative guide for the UI testing infrastructure of `SilkTriangleSample` located in `games/3D/SilkTriangleSample.UITests/`.
@@ -10,7 +12,7 @@ This document is the authoritative guide for the UI testing infrastructure of `S
 
 ### Architectural Separation
 - **Application Target:** Platform-specific TFMs (`net11.0-windows10.0.19041.0`, `net11.0-android`, `net11.0-ios`, `net11.0-maccatalyst`). The real MAUI application builds independently.
-- **UI Test Runner:** Pure desktop `.NET 10` (`net11.0`) test project using xUnit v3 and Appium.WebDriver. The test runner is **never** multi-targeted as mobile or Apple application packages, eliminating app-host (`UseAppHost`) and missing bundle identifier (`CFBundleIdentifier`) failures.
+- **UI Test Runner:** Pure desktop `.NET 11` (`net11.0`) test project using xUnit v3 and Appium.WebDriver. The test runner is **never** multi-targeted as mobile or Apple application packages, eliminating app-host (`UseAppHost`) and missing bundle identifier (`CFBundleIdentifier`) failures.
 - **Automation Transport:** Appium server (HTTP JSONWP / W3C WebDriver protocol on `http://127.0.0.1:4723/`).
 - **Platform Drivers:**
   - Windows: `wincore` driver (`automationName: Wincore`)
@@ -128,13 +130,10 @@ Workloads required per platform:
 - **Artifact:** `com.remotecodehub.silktrianglesample-Signed.apk`.
 - **UI Automation Status:** UI tests remain disabled (`enable-ui-tests: false`) until a reliable emulator execution environment is configured on hosted CI.
 
-### 6.2 iOS Simulator (Primary Stage 08 Validation) & Optional BrowserStack
 - **Primary Stage 08 Validation (VS Code Remote - SSH + macOS iPhone Air iOS 26.5 Simulator):**
   - **Prerequisites:** Remote macOS host accessed via VS Code Remote - SSH, Xcode 26.x, iOS 26.5 Simulator runtime (`iPhone Air`), Command Line Tools (`xcrun simctl`), Appium + `xcuitest` driver.
   - **Artifact:** `SilkTriangleSample.app` (`games/3D/SilkTriangleSample/bin/Release/net11.0-ios/iossimulator-x64/SilkTriangleSample.app`).
   - **Execution:** Boots `iPhone Air` (`34E134C7-25BB-4925-8A3A-65674A943E87`), exports `ORBIT3D_IOS_SIMULATOR_UDID`, `ORBIT3D_IOS_DEVICE="iPhone Air"`, `ORBIT3D_IOS_OS_VERSION="26.5"` (and optionally `ORBIT3D_IOS_WDA_URL="http://127.0.0.1:8100"` when `WebDriverAgentRunner` is pre-started), and executes `IosSampleAppTests`.
-- **Optional Cloud Device Validation (BrowserStack):**
-  - Retained in `AppiumDriverFactory` behind `ORBIT3D_USE_BROWSERSTACK=true`, `ORBIT3D_BROWSERSTACK_APP=bs://<app-id>`, `BROWSERSTACK_USERNAME`, and `BROWSERSTACK_ACCESS_KEY`, but no longer required for Stage 08 completion.
 
 ### 6.3 Mac Catalyst
 - **Prerequisites:** Remote `macOS 27.2` host via VS Code Remote - SSH, Xcode, Accessibility permissions (for Appium `mac2`), active display power state (`caffeinate -u` when running over SSH so `CADisplayLink` and `CAOpenGLLayer` callbacks fire).

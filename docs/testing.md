@@ -1,3 +1,5 @@
+> **Current validation baseline:** .NET SDK 11.0.100 / MAUI 11.0.10. Windows and Android are built/executed/tested in the local Windows workspace; iOS and Mac Catalyst are built/executed/tested in the macOS VS Code Remote - SSH workspace (currently documented as macOS 27.2 / Apple M4 / Xcode 27.2). Older platform/device details below are historical records. Cloud-device testing is not part of the required validation topology. CI is helper-only.
+
 # Testing and Validation
 
 ## Authoritative Testing and Validation Topology

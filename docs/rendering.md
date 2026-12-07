@@ -1,10 +1,12 @@
+> **Mandatory architecture rules:** Preserve the existing project layout when adding projects: reusable engine/runtime libraries and their unit tests under `engine/`; runnable samples/games and each sample's independent UI automation under `games/2D/` or `games/3D/`. Keep `Orbit.Engine` (2D), `Orbit.Input`, `Orbit3D.Engine` (backend-neutral 3D runtime/contracts), and each `Orbit3D.Graphics.<Backend>` implementation in their existing responsibilities. Runtime projects MUST NOT reference Silk.NET or any current/future graphics backend SDK; all native API calls, surface handlers, context management, shaders and GPU resource implementations belong in the matching backend project. Backends implement runtime contracts; runtime never references a backend. See [root AGENTS.md](../AGENTS.md).
+
 # 3D Rendering Architecture
 
 ## Goal
 The renderer must use GPU acceleration. `ICanvas` is not the primary 3D triangle rasterizer.
 
 ## Selected backend
-Stage 04 pins `Silk.NET` version `2.23.0` across the concrete backend packages. This is the newest stable package line resolved by NuGet in this environment and matches the .NET 10/MAUI runtime baseline. The public `Orbit3D.Engine` contracts remain backend-neutral and do not expose Silk types.
+Stage 04 pins `Silk.NET` version `2.23.0` across the concrete backend packages. This is the newest stable package line resolved by NuGet in this environment and matches the .NET 11/MAUI runtime baseline. The public `Orbit3D.Engine` contracts remain backend-neutral and do not expose Silk types.
 
 ## API selection
 The concrete backend is isolated behind the existing abstractions. For the current stage, the implementation targets the smallest practical API set while preserving the abstraction boundary:

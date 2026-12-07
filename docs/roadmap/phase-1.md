@@ -1,10 +1,12 @@
-# Orbit3D Stages
+> **Current repository baseline:** Stages 01–11 are complete and integrated into `main`. Current toolchain: .NET SDK `11.0.100`, MAUI `11.0.10`. Windows/Android validation runs in the local Windows workspace; iOS/Mac Catalyst validation runs directly in the macOS VS Code Remote - SSH workspace (currently documented as macOS 27.2 / Apple M4 / Xcode 27.2). Older OS, simulator, device and hardware values below are historical evidence from their execution time, not current requirements. Cloud-device testing is not part of the required validation topology.
+
+# Phase 1 — 3D Runtime Foundation (Stages 01–11)
 
 This document is the implementation roadmap for Orbit3D. Each stage has a focused scope and a definition of done (DoD). Stages 01–11 are completed and integrated into `main`. New runtime milestones will be proposed as subsequent stages.
 
 ## Platform target/version policy
 
-Apple and non-Apple targets must use the versions pinned by the repository root [`global.json`](../global.json) and [`Directory.Build.props`](../Directory.Build.props). Do not arbitrarily upgrade or modify `global.json`, `Directory.Build.props`, target frameworks, or package/workload pins.
+Apple and non-Apple targets must use the versions pinned by the repository root [`global.json`](../../global.json) and [`Directory.Build.props`](../../Directory.Build.props). Do not arbitrarily upgrade or modify `global.json`, `Directory.Build.props`, target frameworks, or package/workload pins.
 
 - **.NET SDK Baseline**: `11.0.100` (pinned in `global.json` with `rollForward: disable`).
 - **Windows and Android**: Developed, built, executed, and validated (including Appium UI tests) directly in the local **Windows** VS Code workspace.
@@ -19,7 +21,7 @@ Stage 01 establishes the backend-neutral 3D runtime model on top of the existing
 ### DoD
 
 - [x] Create `Orbit3D.Engine` and `Orbit3D.Engine.Tests`.
-- [x] Target .NET 10 and the supported MAUI configurations.
+- [x] Target .NET 11 and the supported MAUI configurations.
 - [x] Add `Transform3D` with position, rotation and scale.
 - [x] Add `Node3D` and parent/child scene hierarchy support.
 - [x] Add `Scene3D`.
@@ -165,7 +167,6 @@ Stage 08 completes the native iOS Silk graphics surface (`CAEAGLLayer` + `EAGLCo
 ### Current Implementation & Validation Status
 
 - **Implemented & Validated (`net11.0-ios` on `iPhone Air — iOS 26.5 Simulator`)**: Native `SilkIosSurfaceView` (`CAEAGLLayer` + `EAGLContext` OpenGL ES 3.0), color (`RGBA8`) + depth (`DepthComponent24`) renderbuffers attached to the layer FBO, `SilkGraphicsContext.DefaultFramebuffer` propagation in `SilkRenderer3D` and `SilkRenderDevice`, dimension-change guard on `RenderBufferStorage`, `UIKit` lifecycle hooks (`OnResignActivation`, `DidEnterBackground`, `WillEnterForeground`, `OnActivated`), CoreGraphics `UIImage`/`CGBitmapContext` sidecar PNG decoding in `SampleTextureLoader`, `GraphicSurfacePage` launch on iOS in `App.xaml.cs`, structured diagnostics contract (`Phase`, `Context`, `Device`, `Assets`, `Meshes`, `Texture`, `Items`, `DrawCalls`, `Triangles`, `FPS`, `Frames`, `Viewport`, `Yaw`, `Pitch`, `Dist`), 4-platform CI build workflow (`.github/workflows/silk-triangle-sample-build.yml`), historical CI artifact helpers (subsequently retired), and 7-test iOS UI automation suite (`IosSampleAppTests` + `IosGraphicSurfacePage`).
-- **Historical Development & Validation Environment**: Windows 11 client running Visual Studio Code connected via Remote - SSH to the former `macOS 15.6.1` (`Xcode 26.6`, Apple SDK `26.5.10315/10318`) host with Antigravity executing directly in the remote macOS workspace and validating on the `iPhone Air — iOS 26.5` Simulator (`UDID: 34E134C7-25BB-4925-8A3A-65674A943E87`). BrowserStack is no longer a required Stage 08 dependency.
 
 ### DoD
 
@@ -241,7 +242,7 @@ Stage 11 introduces runtime 3D skeletal/skinning animation after all four MAUI g
 
 ### Mandatory animation asset
 
-- **Required Asset**: [`assets/Idle.fbx`](../assets/Idle.fbx) (existing Mixamo FBX model with embedded animated skeletal hierarchy, skeleton/bones, skinning/vertex-to-bone influence data, and animation clip).
+- **Required Asset**: [`assets/Idle.fbx`](../../assets/Idle.fbx) (existing Mixamo FBX model with embedded animated skeletal hierarchy, skeleton/bones, skinning/vertex-to-bone influence data, and animation clip).
 - Stage 11 implementation and validation **must** locate and use `assets/Idle.fbx` directly through the Orbit3D Assimp asset-import pipeline, preserving and exercising its embedded skeleton, skinning weights, and animation data.
 - **Prohibited**: Do not replace `assets/Idle.fbx` with another model, download a different Mixamo model, generate a synthetic skeleton/animation substitute, discard skinning/animation data to render it statically, or commit a redundant copy of the asset without a concrete technical requirement.
 - If the current FBX importer lacks support for any skeleton, skinning, or animation data in `assets/Idle.fbx`, Stage 11 must implement the required importer support and document any format limits accurately.

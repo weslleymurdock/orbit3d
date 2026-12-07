@@ -1,3 +1,5 @@
+> **Mandatory architecture rules:** Preserve the existing project layout when adding projects: reusable engine/runtime libraries and their unit tests under `engine/`; runnable samples/games and each sample's independent UI automation under `games/2D/` or `games/3D/`. Keep `Orbit.Engine` (2D), `Orbit.Input`, `Orbit3D.Engine` (backend-neutral 3D runtime/contracts), and each `Orbit3D.Graphics.<Backend>` implementation in their existing responsibilities. Runtime projects MUST NOT reference Silk.NET or any current/future graphics backend SDK; all native API calls, surface handlers, context management, shaders and GPU resource implementations belong in the matching backend project. Backends implement runtime contracts; runtime never references a backend. See [root AGENTS.md](../AGENTS.md).
+
 # Orbit3D Architecture
 
 ## Layers

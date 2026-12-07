@@ -1,3 +1,5 @@
+> **Current environment:** macOS 27.2 / Apple M4 / Xcode 27.2 / .NET SDK 11.0.100 / MAUI 11.0.10. Historical host, simulator and device details elsewhere in this runbook are examples from earlier validation and must be rediscovered on the current host.
+
 # Apple Development and UI Testing (VS Code Remote - SSH + macOS 27.2)
 
 This document defines the authoritative architecture and operational runbook for developing, building, running, and validating Apple targets (`iOS` and `Mac Catalyst`) using **Visual Studio Code Remote - SSH** from Windows to the provisioned **macOS `27.2`** host.
@@ -37,7 +39,6 @@ While Visual Studio on Windows can pair to a Mac and project a remote iOS Simula
 
 1. **Direct Agentic Execution on macOS**: With VS Code Remote - SSH, the VS Code Server (`.vscode-server`) and the Antigravity agent extension (`google.google-antigravity`) run directly on the macOS host where the Git repository, `.NET SDK`, `Xcode`, `xcrun simctl`, and `Appium` reside.
 2. **Elimination of Cross-OS File Sync Overhead**: `dotnet restore`, `dotnet build`, `xcodebuild`, and `xcrun simctl` operate directly against the local APFS filesystem (`/Users/weslleyluiz/git/orbit3d`) rather than copying build payloads over MSBuild Pair-to-Mac SSH tunnels.
-3. **No BrowserStack or Paid Signing Dependency for Stage 08**: iOS Simulator `.app` bundles (`iossimulator-x64` / `iossimulator-arm64`) execute natively on CoreSimulator without requiring Apple Developer physical-device `.p12` certificates, provisioning profiles, or BrowserStack App Automate cloud devices.
 
 ---
 
@@ -133,7 +134,7 @@ And [`Directory.Build.props`](../../Directory.Build.props) suppresses strict min
   <PropertyGroup>
     <ValidateXcodeVersion>false</ValidateXcodeVersion>
     <_ValidateXcodeVersion>false</_ValidateXcodeVersion>
-    <MauiVersion>11.0.100</MauiVersion>
+    <MauiVersion>11.0.10</MauiVersion>
   </PropertyGroup>
 </Project>
 ```
@@ -268,7 +269,6 @@ appium --address 127.0.0.1 --port 4723 --log artifacts/apple/stage-08/logs/appiu
 Execute the `IosSampleAppTests` suite against the booted **iPhone Air — iOS 26.5** simulator:
 
 ```bash
-export ORBIT3D_USE_BROWSERSTACK=false
 export ORBIT3D_IOS_SIMULATOR_UDID="34E134C7-25BB-4925-8A3A-65674A943E87"
 export ORBIT3D_IOS_DEVICE="iPhone Air"
 export ORBIT3D_IOS_OS_VERSION="26.5"

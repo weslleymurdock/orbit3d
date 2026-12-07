@@ -1,115 +1,76 @@
 # Orbit3D Agent Instructions
 
 ## Project goal
-Orbit3D is a fork of Orbit Engine focused on runtime 3D game support while preserving the existing .NET MAUI 2D engine. The first 3D release targets **0.1-rc1** and does not include an editor.
+Orbit3D is a programmatic cross-platform 2D/3D game runtime built on .NET MAUI. Preserve the existing 2D engine while evolving the backend-neutral 3D runtime. The project is runtime-only; do not introduce an editor.
 
-The primary 3D asset importer is **Assimp.MAUI 6.0.5-rc5**:
-https://github.com/weslleymurdock/Assimp.MAUI
+## Mandatory project structure
+Every new project MUST follow this repository structure and responsibility separation. Do not create ad-hoc project roots or combine unrelated responsibilities.
 
-Assimp is an asset importer, not the Orbit renderer.
+| Category | Required location / naming | Responsibility |
+|---|---|---|
+| 2D runtime | `engine/Orbit.Engine/` | Existing 2D runtime and MAUI 2D rendering path |
+| Input | `engine/Orbit.Input/` | Reusable input contracts and platform integrations |
+| 3D runtime | `engine/Orbit3D.Engine/` | Backend-neutral 3D runtime, scene, assets, animation and graphics contracts |
+| Graphics backend | `engine/Orbit3D.Graphics.<Backend>/` | One isolated project per concrete graphics backend |
+| Engine unit tests | `engine/<CorrespondingProject>.Tests/` | Tests for the matching reusable engine project |
+| Game/sample apps | `games/2D/<Sample>/` or `games/3D/<Sample>/` | Runnable applications |
+| Sample UI automation | `games/<dimension>/<Sample>.UITests/` | UI tests dedicated to exactly one sample |
 
-## Runtime baseline
-- **.NET SDK `11.0.100`** (pinned in `global.json`, `rollForward: disable`) and **.NET MAUI** (`Directory.Build.props`).
-- Existing 2D rendering uses `GraphicsView`, `IDrawable` and `ICanvas`.
-- Existing 2D behavior must remain functional.
-- Do not silently remove an existing MAUI target to make 3D work.
-- Do not arbitrarily modify `global.json`, `Directory.Build.props`, target frameworks, or package/workload pins unless a concrete incompatibility is discovered and justified.
+Rules:
+1. Reuse an existing project when the responsibility belongs there. Create a new project only for a distinct reusable subsystem, backend, test suite or sample.
+2. Reusable libraries and unit tests belong under `engine/`; apps and their dedicated UI tests belong under `games/`.
+3. Keep 2D and 3D ownership separate. `Orbit.Engine` MUST NOT depend on `Orbit3D.Engine`.
+4. Keep each sample application and its UI automation independent from other samples.
+5. Add projects to the appropriate existing solution and update architecture/development documentation when topology changes.
+6. Do not introduce alternate project roots or a new top-level project directory without explicit approval.
 
-## Authoritative development and validation topology
-This is the only supported development and validation topology:
+## Mandatory runtime/backend separation
+This boundary MUST be preserved for all new features, refactors and dependencies.
 
-| Platform | Workspace & Implementation | Build & App Execution | Appium UI Tests |
-|---|---|---|---|
-| **Windows** | Windows local VS Code | Windows local | Windows local (`windows`) |
-| **Android** | Windows local VS Code | Windows local (device/emulator) | Windows local (`uiautomator2`) |
-| **iOS** | Windows VS Code via Remote - SSH | Remote macOS `27.2` workspace | Remote macOS `27.2` workspace (`xcuitest`) |
-| **Mac Catalyst** | Windows VS Code via Remote - SSH | Remote macOS `27.2` workspace | Remote macOS `27.2` workspace (`mac2`) |
+- Runtime concepts and public backend-neutral contracts belong in `Orbit3D.Engine`.
+- Each concrete graphics backend belongs in its own `Orbit3D.Graphics.<Backend>` project and implements runtime contracts. The current backend is `Orbit3D.Graphics.Silk`.
+- NEVER introduce Silk.NET references, namespaces, types or packages into `Orbit.Engine`, `Orbit3D.Engine` or backend-neutral gameplay/runtime code.
+- Apply the same prohibition to every future backend SDK/library (OpenGL bindings, Metal, Direct3D, Vulkan, etc.). Runtime APIs must not expose backend-specific types.
+- Native graphics calls, surface handlers, context management, shader compilation and GPU resource implementations belong in the matching backend project.
+- Backends may reference runtime contracts; runtime projects must never reference backend projects. Never reverse this dependency.
+- Samples may reference a backend only at the application composition/host boundary to register it. Gameplay, scenes, models and reusable systems must use runtime APIs.
+- When native support is needed, extend a neutral runtime contract and implement it in relevant backend projects. Do not put backend-specific code or conditional compilation in runtime projects.
 
-### Decision process for tasks
-- **Android / Windows tasks**: Work in the Windows-local VS Code workspace. Implement, build, execute on real Windows/Android targets, run Appium UI tests, and inspect screenshots/logs/diagnostics locally.
-- **iOS / Mac Catalyst tasks**: Connect from Windows VS Code to the provisioned **macOS `27.2`** host via **VS Code Remote - SSH**, open the repository on the remote macOS filesystem, and run the agent inside that remote workspace. Implement, build with `.NET SDK 11.0.100` and the installed Apple toolchain (confirm exact Xcode/workload versions on the remote host as needed), execute on iOS Simulator / Mac Catalyst, run Appium UI tests, and inspect screenshots/logs/diagnostics directly on macOS.
-- **Cross-platform changes**:
-  1. Implement and validate Android and Windows in the Windows-local workspace.
-  2. Connect to the remote macOS workspace via VS Code Remote - SSH and implement and validate iOS and Mac Catalyst there.
-  3. Ensure both workspaces contain the same intended source changes and are synchronized through the normal Git workflow.
-  4. Report actual platform execution evidence separately for each platform.
+## Runtime/toolchain baseline
+- .NET SDK `11.0.100` is pinned in `global.json` with `rollForward: disable`.
+- MAUI is centrally managed in `Directory.Build.props` (`MauiVersion=11.0.10`).
+- Preserve the existing `GraphicsView` / `IDrawable` / `ICanvas` 2D path.
+- Do not arbitrarily change SDK, MAUI, target frameworks, package/workload pins or remove a target. Require a concrete incompatibility and document the reason.
 
-### Prohibited orchestration workarounds
-Do **not** implement or use any Windows-to-macOS build orchestration layer. Agents must never:
-- Copy the working tree to a temporary macOS staging directory.
-- Package the repository into TAR archives or use SCP to transfer source archives.
-- Execute remote Apple build/validation scripts through standalone SSH commands.
-- Download Apple or CI build artifacts to validate them on Windows.
-- Use password-based or key-based SSH automation scripts as a replacement for VS Code Remote - SSH.
+## Native development and validation topology
+| Platform | Workspace | Build, execution and UI tests |
+|---|---|---|
+| Windows | Local Windows VS Code | Local Windows |
+| Android | Local Windows VS Code | Local Windows, physical device or emulator |
+| iOS | Windows VS Code via Remote - SSH | Remote macOS workspace |
+| Mac Catalyst | Windows VS Code via Remote - SSH | Remote macOS workspace |
 
-## CI policy (helper only, never validation authority)
-GitHub Actions CI is optional supporting infrastructure for builds, diagnostics, packaging, and supplementary checks:
-- CI is **never** the authoritative validation mechanism for an implementation stage.
-- A successful CI workflow does not prove that a platform implementation works; a failed CI workflow does not automatically invalidate a locally/remotely validated implementation.
-- Agents must not use CI results as a substitute for executing applications on their actual target platforms.
-- Agents must not wait for CI to validate implementation changes.
-- CI status must not be used as a Stage Definition of Done requirement.
-- When a target cannot be executed due to a missing device, unavailable simulator, or environment limitation, report it explicitly as **blocked** or **not executed** — never substitute a CI result.
+Current documented Apple baseline: macOS `27.2`, Apple Silicon M4, .NET SDK `11.0.100`, Xcode `27.2`. Verify installed versions, workloads and simulator availability for each task. Use VS Code Remote - SSH with the repository opened directly on macOS. Do not transfer source archives, stage working trees with TAR/SCP, or run standalone SSH build orchestration.
 
-## Architecture rules
-1. Keep Orbit-facing 3D types independent from Assimp types.
-2. Use `System.Numerics` for math where practical.
-3. Separate game/runtime model, asset import, graphics abstraction and platform backend.
-4. Game code must not directly depend on OpenGL, Metal, Direct3D or Vulkan.
-5. Platform graphics APIs belong behind renderer/device abstractions.
-6. Do not use `ICanvas` as the primary 3D rasterization pipeline.
-7. Do not copy vertices, indices or native asset data every frame.
-8. GPU resources require explicit ownership and disposal.
-9. Public Orbit APIs must not expose SWIG/native Assimp objects.
-10. Preserve the existing 2D API unless a breaking change is explicitly required.
+For cross-platform changes, implement/validate Windows and Android on Windows, then iOS and Mac Catalyst on the macOS Remote - SSH workspace. Report evidence per platform. GitHub Actions is helper-only, never validation authority or a stage DoD requirement. Report unavailable targets as blocked/not executed.
 
-## 0.1-rc1 scope
-Required: transforms, scene hierarchy, cameras, meshes, materials, textures, basic lights, Assimp importing, GPU renderer abstraction, accelerated renderer path, MAUI 3D surface, depth/culling/indexed drawing/textures/basic lighting, caching, metrics, tests and a runnable sample.
-
-Out of scope: editor, advanced PBR authoring, advanced shadows/post-processing, 3D physics, ECS rewrite and a full skeletal animation system unless required by a concrete milestone (Stage 11 introduces runtime skeletal/skinning animation).
-
-## Animation implementation tasks (Stage 11+)
-- Use `assets/Idle.fbx` (the existing Mixamo animated/skinned FBX model) as the mandatory animation asset. Do not replace it with another model or synthetic skeleton/animation.
-- Keep `games/3D/AnimationSample/` (`com.remotecodehub.animationsample`) independent from `games/3D/SilkTriangleSample/`.
-- Keep `games/3D/AnimationSample.UITests/` independent from `games/3D/SilkTriangleSample.UITests/`.
-- Validate actual animation behavior on all four platforms while preserving the existing static rendering baseline.
-
-## Backend rule
-Compare OpenGL/OpenGL ES, Metal, Direct3D, Vulkan and established cross-platform .NET graphics abstractions before selecting the implementation. Evaluate platform coverage, MAUI surface integration, shader model, maintenance and resource lifetime.
-
-The renderer API must allow platform-specific implementations without leaking backend types into game code.
-
-## Assimp rule
-Read the actual Assimp.MAUI API before integration. Do not infer wrapper names from desktop Assimp documentation. Convert Assimp Scene/Node/Mesh/Material/Texture data into Orbit-owned data and release native resources at the correct boundary.
-
-## Performance
-- No per-frame Assimp traversal.
-- No per-frame vertex marshaling.
-- No GPU-to-CPU readback in normal rendering.
-- Avoid allocations in Update/Render.
-- Upload immutable mesh data once.
-- Cache imported assets and GPU resources.
-- Measure before adding batching.
-- Track frame time/FPS and draw-call/triangle counts when instrumentation exists.
-
-## Lifecycle
-Respect MAUI UI-thread requirements and graphics-context requirements. Handle view creation, resize, suspension, recreation and disposal without leaking native or GPU resources.
+## Architecture, assets and performance
+- Keep Orbit-owned public types independent from Assimp and all backend SDKs.
+- Use `System.Numerics` where practical.
+- Preserve runtime model -> asset conversion -> graphics abstraction -> backend separation.
+- Do not use `ICanvas` as the primary 3D rasterizer.
+- Do not perform Assimp traversal, texture decoding, vertex marshaling or GPU resource creation in the frame hot path.
+- GPU resources require explicit ownership, context/device affinity and disposal; CPU asset data and GPU resources have separate lifetimes.
+- Read the actual Assimp.MAUI API before integration; convert native data to Orbit-owned data and release native resources at the boundary.
+- Stage 11's required animation asset is `assets/Idle.fbx`; do not replace it with synthetic or unrelated content.
+- Keep `AnimationSample` and its UI tests independent from `SilkTriangleSample` and its UI tests.
+- Preserve existing public APIs/behavior unless a breaking change is explicitly approved.
 
 ## Code style
-Follow existing repository style. Public APIs require XML documentation. Prefer focused types and explicit ownership. Avoid speculative abstractions and unrelated refactors. Do not add editor dependencies during runtime milestones.
+Follow repository conventions. Public APIs require XML documentation. Prefer focused types, explicit ownership, predictable lifecycle and async APIs. Avoid speculative abstractions and unrelated refactors.
 
 ## Validation
-For every stage:
-1. Build affected projects in the appropriate workspace (Windows local for Windows/Android; VS Code Remote - SSH on macOS `27.2` for iOS/Mac Catalyst).
-2. Run relevant unit and UI automation tests against real application builds.
-3. Validate 2D when renderer/runtime changes.
-4. Validate real MAUI targets when platform code changes and report execution evidence per platform.
-5. Report blocked or unexecuted platforms explicitly without substituting CI results.
+For every stage: inspect code and relevant docs/tests; build affected projects on native workspaces; run unit/integration tests; execute real apps and Appium UI tests on affected platforms; validate 2D regression when shared code changes; report evidence and blocked/not-executed targets; update docs and roadmap only when DoD is met. A build or CI pass alone does not prove runtime behavior.
 
-## Git operations and remote changes
-- Do not create commits or push changes by default. Keep implementation changes in the working tree unless the task explicitly authorizes a commit/push or the requested deliverable cannot be completed without publishing the changes.
-- A task explicitly requiring a GitHub Actions CI build, workflow dispatch, or CI-produced artifacts authorizes the minimum necessary commit and push of the relevant, validated changes to the intended branch when those changes must be present on GitHub for the workflow to run. This authorization is limited to that task and its required CI inputs; it is not blanket permission to publish unrelated or unfinished work.
-- When the user explicitly requests a commit, push, release, or other remote write, perform only the requested remote operation and its necessary prerequisites.
-- Before committing, inspect the current branch, working-tree status, staged diff, and recent history. Stage only files relevant to the task and use a descriptive commit message.
-- Before pushing, verify the destination remote and branch. Never force-push, rewrite shared history, or push to a different branch unless the user explicitly requests it.
-- If a required remote operation fails because of authentication, branch protection, permissions, conflicts, or network errors, preserve local changes and report the exact blocker and recovery action. Do not claim the remote operation succeeded.
+## Git operations
+Do not commit/push by default. Perform remote GitHub writes only when explicitly requested. Never force-push or rewrite shared history. If a remote operation fails, report the exact blocker without claiming success.

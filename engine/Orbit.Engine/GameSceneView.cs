@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace Orbit.Engine;
 
 /// <summary>
@@ -8,6 +10,7 @@ namespace Orbit.Engine;
 public class GameSceneView : GraphicsView, IGameSurface2D
 {
     private readonly Action invalidateAction;
+    private IGameScene? scene;
 
     /// <summary>
     /// Creates a new instance of <see cref="GameSceneView"/>.
@@ -18,12 +21,10 @@ public class GameSceneView : GraphicsView, IGameSurface2D
         invalidateAction = Invalidate;
     }
 
-    private IGameScene scene;
-
     /// <summary>
     /// Gets the currently loaded <see cref="IGameScene"/> implementation.
     /// </summary>
-    public IGameScene Scene
+    public IGameScene? Scene
     {
         get => scene;
         internal set
@@ -34,7 +35,7 @@ public class GameSceneView : GraphicsView, IGameSurface2D
     }
 
     /// <inheritdoc />
-    IGameScene IGameSurface2D.Scene
+    IGameScene? IGameSurface2D.Scene
     {
         get => Scene;
         set => Scene = value;
@@ -43,7 +44,19 @@ public class GameSceneView : GraphicsView, IGameSurface2D
     /// <inheritdoc />
     public void RequestRedraw()
     {
-        var activeDispatcher = Dispatcher;
+        IDispatcher? activeDispatcher = null;
+        if (Handler is not null)
+        {
+            try
+            {
+                activeDispatcher = Dispatcher;
+            }
+            catch (InvalidOperationException)
+            {
+                // Headless unit-test hosts do not register a MAUI thread dispatcher.
+            }
+        }
+
         if (activeDispatcher is { IsDispatchRequired: true })
         {
             activeDispatcher.Dispatch(invalidateAction);

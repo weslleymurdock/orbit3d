@@ -300,9 +300,12 @@ public abstract class Game3D : Game
     /// <summary>
     /// Initializes a new instance of the <see cref="Game3D"/> class.
     /// </summary>
-    protected Game3D()
+    /// <param name="serviceScopeFactory">Optional service scope factory for per-scene dependency scopes in <see cref="SceneManager"/>.</param>
+    protected Game3D(IServiceScopeFactory? serviceScopeFactory = null)
     {
         SceneView = new GameSceneView3D();
+        SceneManager = new SceneManager3D(serviceScopeFactory, SceneView);
+        SceneManager.BindToGameHost(ShouldActivateIncomingScenes);
         GpuResources = new GpuResourceCache();
         renderHost = new GameRenderHost3D(
             () => Host,
@@ -318,6 +321,16 @@ public abstract class Game3D : Game
     /// Gets the backend-neutral 3D scene view metadata and active scene binding.
     /// </summary>
     public GameSceneView3D SceneView { get; }
+
+    /// <summary>
+    /// Gets the 3D scene manager coordinating scene lifecycle, activation, and transitions for this game.
+    /// </summary>
+    public SceneManager3D SceneManager { get; }
+
+    /// <summary>
+    /// Gets the currently bound 3D scene from <see cref="SceneManager"/> or <see cref="SceneView"/>.
+    /// </summary>
+    public Scene3D? CurrentScene => SceneManager.CurrentScene ?? SceneView.Scene;
 
     /// <summary>
     /// Gets the GPU resource cache automatically aligned with the active <see cref="IRenderDevice"/>.
@@ -408,13 +421,71 @@ public abstract class Game3D : Game
     protected abstract void OnRender3D(GameTime gameTime, IRenderDevice device, IRenderer3D renderer);
 
     /// <inheritdoc />
+    protected internal override void OnStarted()
+    {
+        if (SceneManager.CurrentScene is { LifecycleState: SceneLifecycleState.Loaded })
+        {
+            SceneManager.ActivateCurrentScene();
+        }
+        else if (SceneView.Scene is { LifecycleState: SceneLifecycleState.Loaded } directScene)
+        {
+            directScene.Activate();
+        }
+    }
+
+    /// <inheritdoc />
+    protected internal override void FixedUpdate(GameTime gameTime)
+    {
+        if (SceneManager.CurrentScene is not null)
+        {
+            SceneManager.FixedUpdate(gameTime);
+        }
+        else
+        {
+            SceneView.Scene?.FixedUpdate(gameTime);
+        }
+    }
+
+    /// <inheritdoc />
+    protected internal override void Update(GameTime gameTime)
+    {
+        if (SceneManager.CurrentScene is not null || SceneManager.HasPendingTransition)
+        {
+            SceneManager.Update(gameTime);
+        }
+        else
+        {
+            SceneView.Scene?.Update(gameTime);
+        }
+    }
+
+    /// <inheritdoc />
+    protected internal override Task OnUnloadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SceneManager.IsDisposed && SceneManager.CurrentScene is not null)
+        {
+            SceneManager.UnloadCurrentScene();
+        }
+        else
+        {
+            SceneView.ClearScene();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             renderHost.Dispose();
+            SceneManager.Dispose();
         }
 
         base.Dispose(disposing);
     }
+
+    private bool ShouldActivateIncomingScenes() =>
+        State is GameLifecycleState.Running or GameLifecycleState.Paused;
 }

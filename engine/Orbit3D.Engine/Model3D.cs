@@ -45,4 +45,35 @@ public class Model3D
     /// Gets a value indicating whether this model contains at least one animation clip.
     /// </summary>
     public bool HasAnimations => Animations.Count > 0;
+
+    /// <summary>
+    /// Creates an independent runtime <see cref="Node3D"/> hierarchy cloned from <see cref="RootNode"/>
+    /// that preserves node names, local transforms, visibility, and shared <see cref="Model3D"/> references
+    /// so scene-level mutations, components, and scene unloading never mutate or destroy cached asset templates.
+    /// </summary>
+    /// <returns>The root <see cref="Node3D"/> of the instantiated runtime hierarchy.</returns>
+    public Node3D CreateInstanceHierarchy() => CloneNodeRecursive(RootNode);
+
+    private static Node3D CloneNodeRecursive(Node3D template)
+    {
+        var clone = new Node3D
+        {
+            Name = template.Name,
+            IsVisible = template.IsVisible,
+            IsActive = template.IsActive,
+            Model = template.Model
+        };
+        clone.Transform.Position = template.Transform.Position;
+        clone.Transform.Rotation = template.Transform.Rotation;
+        clone.Transform.Scale = template.Transform.Scale;
+
+        var children = template.Children;
+        for (var i = 0; i < children.Count; i++)
+        {
+            var clonedChild = CloneNodeRecursive(children[i]);
+            clonedChild.SetParent(clone);
+        }
+
+        return clone;
+    }
 }

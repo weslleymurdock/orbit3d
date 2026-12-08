@@ -365,7 +365,7 @@ public sealed class AnimationSurfacePage : ContentPage
         var d = game.CaptureDiagnostics(metrics);
         var text = string.Format(
             CultureInfo.InvariantCulture,
-            "Phase={0};Context={1};Device=Silk;Assets={2};Skeleton={3};Bones={4};Nodes={5};Clips={6};SelectedClip={7};State={8};Time={9:F3};Duration={10:F3};Speed={11:0.0};Loop={12};PoseHash={13:X8};DrawCalls={14};Triangles={15};FPS={16:F1};Frames={17};CtxCreations={18};CtxLosses={19};Viewport={20}x{21};HostState={22};Updates={23};FixedUpdates={24}",
+            "Phase={0};Context={1};Device=Silk;Assets={2};Skeleton={3};Bones={4};Nodes={5};Clips={6};SelectedClip={7};State={8};Time={9:F3};Duration={10:F3};Speed={11:0.0};Loop={12};PoseHash={13:X8};DrawCalls={14};Triangles={15};FPS={16:F1};Frames={17};CtxCreations={18};CtxLosses={19};Viewport={20}x{21};HostState={22};Updates={23};FixedUpdates={24};SceneState={25};Components={26}",
             d.Phase,
             d.HasContext ? "Ready" : "Pending",
             d.HasAssets ? "Loaded" : "Pending",
@@ -390,7 +390,9 @@ public sealed class AnimationSurfacePage : ContentPage
             d.ViewportHeight,
             d.HostState,
             d.UpdateFrames,
-            d.FixedUpdateSteps);
+            d.FixedUpdateSteps,
+            d.SceneState,
+            d.AttachedComponents);
 
         SetDiagnosticsText(text);
     }
@@ -451,6 +453,14 @@ public sealed class AnimationSurfacePage : ContentPage
                         break;
                     case "resume-app":
                         gameHost.NotifyApplicationResumed();
+                        UpdateDiagnosticsSnapshot(null, force: true);
+                        break;
+                    case "deactivate-scene":
+                        game.DeactivateScene();
+                        UpdateDiagnosticsSnapshot(null, force: true);
+                        break;
+                    case "activate-scene":
+                        game.ActivateScene();
                         UpdateDiagnosticsSnapshot(null, force: true);
                         break;
                 }

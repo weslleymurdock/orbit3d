@@ -90,5 +90,55 @@ The unified programmatic game runtime is split cleanly along the existing depend
 ## Ownership
 CPU asset data and GPU resources have separate lifetimes. Renderer/device owns device-dependent resources. Scene/model references must not accidentally own global resources.
 
+## Stage 13 scene, game-object, and component runtime
+
+### Shared contracts and 2D/3D spatial separation
+Stage 13 extends the Stage 12 `GameHost` execution model without introducing an ECS framework, a second game loop, or a cross-dimensional scene graph:
+
+- **Dimension-neutral contracts (`Orbit.Engine`)**:
+  - `SceneLifecycleState`, `SceneLifecycleStateChangedEventArgs`, and `ISceneLifecycle` define explicit scene lifecycle phases shared by 2D `GameScene` (`IGameScene`) and 3D `Scene3D`.
+  - `SceneTransitionMode`, `SceneTransitionOptions`, `SceneChangedEventArgs<TScene>`, and `ISceneManager<TScene>` define deterministic immediate and deferred scene replacement contracts shared by 2D `GameSceneManager` (`IGameSceneManager`) and 3D `SceneManager3D`.
+  - `IComponentHost`, `IGameComponent`, `GameComponent`, and `GameComponent<TOwner>` provide composable, single-owner behaviors attachable to both 2D `GameObject` and 3D `Node3D`.
+- **Independent 2D and 3D spatial models**:
+  - 2D retains `GameScene -> GameObjectContainer -> GameObject -> IDrawable -> ICanvas` (`RectF Bounds`).
+  - 3D retains `Scene3D -> RootNode (Node3D) -> Transform3D / Model3D -> RenderQueue3D -> IRenderer3D`. `Node3D` does **not** inherit from `GameObject`, and `Orbit.Engine` has zero references to `Orbit3D.Engine`, `Assimp.MAUI`, or any graphics backend.
+- **Mixed 2D/3D coordination**:
+  - Mixed applications run under one `GameHost` and observe the exact same monotonic `GameTime`, coordinating a 3D world via `SceneManager3D` (`GameRenderHost3D` / `IGraphicsRenderSurface`) alongside a 2D HUD/overlay via `GameSceneManager` (`IGameSurface2D`).
+
+### Explicit scene lifecycle (`SceneLifecycleState`)
+Scenes progress deterministically through:
+`Created -> Initializing -> Initialized -> Loading -> Loaded -> Activating -> Active <-> Deactivating / Inactive -> Unloading -> Unloaded -> Disposed`
+
+- `Initialize()` (synchronous): executes one-time scene and attached-object initialization (`Created -> Initializing -> Initialized`). Idempotent once initialized; rolls back to `Created` and cleans up partial objects on failure.
+- `LoadAsync(CancellationToken)` (asynchronous): loads scene assets and content (`Initialized -> Loading -> Loaded`). Supports cancellation; rolls back to `Initialized` and invokes unload cleanup if loading fails or is cancelled.
+- `Activate()` / `Deactivate()` (synchronous): transitions between `Loaded`/`Inactive` and `Active`. Deactivation (`Active -> Deactivating -> Inactive`) halts updates and render participation while preserving the scene hierarchy in memory so it can be re-activated without re-initializing or reloading.
+- `Unload()` (synchronous): valid from `Loaded` or `Inactive` (an `Active` scene must be deactivated first). Flushes deferred destructions, destroys scene-owned objects/components, releases scene-owned references, and transitions to `Unloaded`.
+- `Dispose()` (synchronous, idempotent): safely deactivates (if `Active`), unloads (if `Loaded`/`Inactive`), releases owned objects/components, and transitions to `Disposed`.
+
+### Scene managers and transition semantics
+`GameSceneManager` (2D) and `SceneManager3D` (3D) manage scene registration (by key, `Type`, or factory), per-scene `IServiceScope` lifetimes, activation/deactivation, unloading, and replacement:
+
+- **Safe replacement ordering**: During a transition, the replacement scene is resolved in its own `IServiceScope`, initialized (`Initialize()`), and loaded (`LoadAsync`) **before** the currently active scene is deactivated or unloaded. If replacement resolution, initialization, or loading fails or is cancelled, the candidate scene and its scope are disposed and the previous active scene and scope remain intact.
+- **Immediate vs. deferred transitions**:
+  - `SceneTransitionMode.Immediate`: executes asynchronously right away and rejects overlapping concurrent immediate transitions with `InvalidOperationException`.
+  - `SceneTransitionMode.Deferred` (`RequestTransition(...)`): queues the request for execution at the post-update safe boundary (`ExecutePendingTransitionsAsync` / `SceneGame2D.Update` / `Game3D.Update`). Repeated deferred requests before the boundary deterministically supersede earlier unstarted pending requests.
+  - Setting `SceneTransitionOptions.UnloadPreviousScene = false` deactivates the outgoing scene to `SceneLifecycleState.Inactive` without unloading or disposing it, allowing fast re-activation later.
+
+### Object lifecycle, components, participation flags, and deferred destruction
+- **Distinct object operations**:
+  - **Remove** (`container.Remove(obj)` / `parentNode.RemoveChild(child)` / `SetParent(null)`): deactivates and detaches the object from its parent and scene without destroying or disposing it; re-attaching preserves once-only `IsInitialized`.
+  - **Deactivate** (`IsActive = false`): keeps parent/scene ownership intact while suppressing gameplay updates and rendering for the object and its entire descendant subtree.
+  - **Destroy** (`obj.Destroy()` / `node.Destroy()` / `component.Destroy()`): marks the target (and descendants/components) `IsPendingDestruction = true` immediately—suppressing all subsequent callbacks and rendering even within the same iteration pass—and completes bottom-up destruction and disposal at the scene's safe boundary.
+  - **Dispose** (`Dispose()`): deterministic, idempotent resource release. Shared external assets (`Model3D`, `Mesh3D`, `Material3D`, `Texture2D`, `IImage`, and backend GPU caches) are **never** disposed by `GameObject` or `Node3D` destruction; `Model3D.CreateInstanceHierarchy()` clones runtime `Node3D` trees from cached asset templates so scene unloading never mutates cached `Model3D.RootNode` hierarchies.
+- **Non-overlapping participation properties**:
+  - `IsActive` (on `ISceneLifecycle`, `GameObject`, `Node3D`): controls lifecycle and subtree runtime participation (`IsActiveInHierarchy` / `IsEffectivelyActive`).
+  - `IsEnabled` (on `IGameComponent`): controls whether an individual attached component participates in `FixedUpdate` and `Update` without affecting sibling components or the owning object.
+  - `IsVisible` (on `GameObject` and `Node3D`): controls visual rendering only; invisible active objects continue executing `FixedUpdate` and `Update`.
+- **Deterministic execution sequence per `GameHost.Step()`**:
+  1. `0..MaxFixedUpdatesPerFrame` fixed steps: `Scene.OnFixedUpdate` -> depth-first pre-order active objects/nodes (`Components[0..m-1].FixedUpdate` -> `Object/Node.OnFixedUpdate` -> children) -> `ProcessPendingDestructions()`.
+  2. Variable update step: `Scene.OnUpdate` -> depth-first pre-order active objects/nodes (`Components[0..m-1].Update` -> `Object/Node.OnUpdate` / `Update(double)` -> children) -> `ProcessPendingDestructions()`.
+  3. Post-update safe boundary: execute any queued deferred scene transition.
+  4. Independent draw/render pass: 2D `GameSceneView` redraw invalidation or 3D `Scene3D.BuildRenderQueue` on the native graphics context thread.
+
 ## Editor boundary
 0.1-rc1 is runtime-only. Do not introduce editor, inspector or editor serialization assumptions.

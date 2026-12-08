@@ -67,6 +67,7 @@ For each stage: inspect current code, read relevant guidance, make the smallest 
 - **Stage 11 — Phase 2 (iOS & Mac Catalyst Skeletal Animation)**: Standardized central `MauiVersion` (`11.0.10` in `Directory.Build.props`), added `SceneDelegate.cs` for Apple `UIApplicationSceneManifest` startup in `AnimationSample`, and validated `AnimationSample` + `IosAnimationTests` (6/6 on `iPhone 17 — iOS 27.2`) and `MacCatalystAnimationTests` (7/7 on `macOS 27.2.1` `Apple M4`) directly on the remote macOS host via VS Code Remote - SSH.
 - **Stage 11 — Phase 3 (Windows & Android Final Validation)**: Recovered Windows UI automation using Appium `4.0.0` + `wincore@4.1.2` (`automationName: Wincore`, `SilkSurfaceAutomationPeer`, `windows: invoke`, and `ORBIT3D_SILK_CAPTURE_DIR` readback fallback), passing `WindowsAnimationTests` (5/5), and revalidated `AndroidAnimationTests` (5/5 with `uiautomator2@9.2.1` on `emulator-5554`) against `MauiVersion=11.0.10`.
 - **Stage 12 (Unified Game Runtime and Lifecycle)**: Added backend-neutral `Game`, `IGameHost`, `GameHost`, `GameTime`, `GameRuntimeOptions`, `GameLifecycleState`, `IGameClock`, `IGameUpdateScheduler`, `IGameApplicationLifecycle`, and `SceneGame2D` in `Orbit.Engine`; `IGraphicsRenderSurface`, `GameRenderHost3D`, `Game3D`, `MeshBufferUploader`, and `IRenderer3D.Metrics` in `Orbit3D.Engine`; and `SilkGraphicsRenderSurface` (`surface.CreateRenderSurface()`) in `Orbit3D.Graphics.Silk`. Migrated `games/3D/AnimationSample` (`AnimationGame : Game3D`) and `games/2D/Platformer` (`PlatformerGame : SceneGame2D`) to start and run through `GameHost`.
+- **Stage 13 (Scene and Game Object Runtime)**: Added explicit `SceneLifecycleState` (`ISceneLifecycle`), `SceneTransitionMode` (`SceneTransitionOptions`, `ISceneManager<TScene>`), and composable `IGameComponent` / `GameComponent` / `GameComponent<TOwner>` contracts in `Orbit.Engine`; evolved 2D `GameScene`, `GameObject`, `GameObjectContainer`, `GameSceneManager`, and `SceneGame2D` alongside 3D `Scene3D`, `Node3D`, `SceneManager3D`, `Model3D.CreateInstanceHierarchy()`, `SkeletalAnimationComponent`, and `Game3D` with safe deferred destruction, version-cached mutation-safe snapshots, and pass-token duplicate-update protection. Updated `games/2D/Platformer` with two playable levels (`FirstScene` and `SecondScene`), transitions, activation/deactivation, runtime component toggling, and deferred destruction, and updated `games/3D/AnimationSample` to drive `Idle.fbx` via `SceneManager3D` and `SkeletalAnimationComponent`.
 
 ## Programmatic Unified Game Runtime Usage
 
@@ -144,6 +145,126 @@ await host.StartAsync();
 ```
 
 Existing 2D applications using `IGameSceneManager` (`LoadScene`, `Start`, `Pause`, `Stop`, `Complete`, `GameOver`) remain source- and binary-compatible without mandatory migration.
+
+### Stage 13 Scene, GameObject, Component, and Transition Examples
+
+#### Creating a Scene, GameObject, and Composable Components (2D)
+```csharp
+public sealed class PulseMotionComponent : GameComponent<GameObject>
+{
+    private double elapsed;
+
+    protected override void OnInitialize()
+    {
+        // Executed exactly once across the component's lifetime.
+    }
+
+    protected override void Update(GameTime gameTime)
+    {
+        elapsed += gameTime.ElapsedSeconds;
+        var owner = TypedOwner!;
+        owner.Bounds = new RectF(owner.Bounds.X + (float)(40.0 * gameTime.ElapsedSeconds), owner.Bounds.Y, 64, 64);
+    }
+}
+
+public sealed class CollectibleOrb : GameObject
+{
+    public CollectibleOrb()
+    {
+        Name = "Orb";
+        Bounds = new RectF(64, 128, 32, 32);
+        AddComponent(new PulseMotionComponent());
+    }
+
+    public void Collect()
+    {
+        // Safe deferred destruction during Update, FixedUpdate, or component iteration:
+        // immediately suppresses further callbacks/rendering and disposes at the post-step boundary.
+        Destroy();
+    }
+
+    public override void Render(ICanvas canvas, RectF dimensions)
+    {
+        canvas.FillColor = Colors.Gold;
+        canvas.FillEllipse(Bounds);
+        base.Render(canvas, dimensions);
+    }
+}
+
+public sealed class ArenaScene : GameScene
+{
+    private CollectibleOrb? bonusOrb;
+
+    protected override void OnInitialize()
+    {
+        Name = "Arena";
+        bonusOrb = new CollectibleOrb();
+        Add(bonusOrb);
+    }
+
+    public void DetachOrbWithoutDestroying()
+    {
+        if (bonusOrb is { Parent: not null })
+        {
+            // Detaches and deactivates the object without destroying or disposing it.
+            Remove(bonusOrb);
+        }
+    }
+}
+```
+
+#### Registering Scenes and Performing Immediate or Deferred Transitions
+```csharp
+public sealed class My2DGame : SceneGame2D
+{
+    public My2DGame(IGameSurface2D? surface = null)
+        : base(surface)
+    {
+        SceneManager.RegisterScene<ArenaScene>("Arena");
+        SceneManager.RegisterScene("Results", () => new ArenaScene { Name = "Results" });
+    }
+
+    protected override async Task OnLoadAsync(CancellationToken cancellationToken = default)
+    {
+        await SceneManager.TransitionToAsync(
+            "Arena",
+            new SceneTransitionOptions { ActivateIncomingScene = false },
+            cancellationToken);
+    }
+
+    // Safe to call from inside a synchronous GameObject.OnUpdate or GameComponent.Update callback:
+    public void QueueTransitionToResults() =>
+        SceneManager.RequestTransition("Results", unloadPreviousScene: true);
+
+    // Immediate async transition (outgoing scene stays active if replacement fails to load):
+    public Task<IGameScene> SwitchImmediatelyAsync(CancellationToken cancellationToken = default) =>
+        SceneManager.TransitionToAsync("Results", SceneTransitionOptions.Default, cancellationToken);
+}
+```
+
+#### Attaching Components to 3D `Node3D` Instances
+```csharp
+public sealed class SpinNodeComponent : GameComponent<Node3D>
+{
+    protected override void Update(GameTime gameTime)
+    {
+        var angle = (float)gameTime.TotalSeconds;
+        TypedOwner!.Transform.Rotation = System.Numerics.Quaternion.CreateFromAxisAngle(
+            System.Numerics.Vector3.UnitY,
+            angle);
+    }
+}
+
+// Instantiate an independent Node3D hierarchy from a cached Model3D asset:
+var actorNode = cachedModel.CreateInstanceHierarchy();
+actorNode.AddComponent(new SpinNodeComponent());
+scene3D.RootNode.AddChild(actorNode);
+```
+
+#### Migration Notes from Existing APIs
+- **2D `GameScene` / `GameObject`**: Existing `GameObject` subclasses overriding `Update(double millisecondsSinceLastUpdate)`, `Render(ICanvas, RectF)`, `OnAdded()`, and `OnRemoved()` continue working unchanged. New gameplay code can override `OnInitialize()`, `OnActivated()`, `OnDeactivated()`, `OnFixedUpdate(GameTime)`, `OnUpdate(GameTime)`, and `OnDestroyed()`, and should prefer `Destroy()` over `CurrentScene.Remove(this)` when permanently destroying objects during update loops. Note that `GameObjectContainer.Add` now enforces single-parent ownership and rejects duplicate attachments; check `child.Parent is null` or call `child.SetParent(container)` when reparenting.
+- **2D `IGameSceneManager`**: Existing `LoadScene<TScene>(GameSceneView)`, `Start()`, `Pause()`, `Stop()`, `Complete()`, and `GameOver()` calls remain supported. Games running under `GameHost` should inherit `SceneGame2D` and use `SceneManager.RegisterScene(...)`, `TransitionToAsync(...)`, and `RequestTransition(...)` so `GameHost` remains the single update scheduler.
+- **3D `Scene3D` / `Node3D`**: Standalone `new Scene3D()` + `BuildRenderQueue()` calls remain backward-compatible. When managed through `Game3D.SceneManager` (`SceneManager3D`), `Scene3D` participates in explicit `Initialize()` -> `LoadAsync()` -> `Activate()` / `Deactivate()` / `Unload()` phases and automatically updates active `Node3D` hierarchies and attached `GameComponent`s. When sharing a cached `Model3D` across multiple scenes or reloads, attach `model.CreateInstanceHierarchy()` to `Scene3D.RootNode` so unloading a scene does not dispose the cached asset's template nodes.
 
 ## Public API
 Public engine APIs require XML documentation. Prefer stable Orbit concepts over third-party implementation details.

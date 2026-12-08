@@ -1,67 +1,120 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage 
+<ContentPage
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:engine="clr-namespace:Orbit.Engine;assembly=Orbit.Engine"
     Shell.NavBarIsVisible="False"
     x:Class="Platformer.MainPage">
 
-    <Grid RowDefinitions="*,50">
+    <Grid RowDefinitions="*,Auto,Auto">
         <engine:GameSceneView
             x:Name="GameView"
+            AutomationId="GameSceneView"
             StartInteraction="OnGameViewStartInteraction"
             EndInteraction="OnGameViewEndInteraction" />
-        
-        <HorizontalStackLayout 
-            HorizontalOptions="Start"
-            VerticalOptions="Start"
-            Grid.Row="1">
-            <Button 
-                Text="L" 
-                WidthRequest="40"
-                HeightRequest="40"
-                Pressed="OnLeftButtonPressed"
-                Released="OnLeftButtonReleased" />
-            
-            <Button 
-                Text="R" 
-                WidthRequest="40"
-                HeightRequest="40"
-                Pressed="OnRightButtonPressed" 
-                Released="OnRightButtonReleased" />
-        </HorizontalStackLayout>
-        
-        <HorizontalStackLayout 
-            HorizontalOptions="Center"
-            Grid.Row="1">
-            
-            <Label 
-                Text="Show debug" 
-                VerticalOptions="Center" />
-            <CheckBox 
-                CheckedChanged="OnShowDebugCheckedChanged"
-                VerticalOptions="Center" />
-            
-        </HorizontalStackLayout>
-        
-        <Button 
-            Text="J"
-            HorizontalOptions="End"
-            VerticalOptions="Start"
-            WidthRequest="40"
-            HeightRequest="40"
-            Pressed="OnJumpButtonPressed" 
-            Released="OnJumpButtonReleased"
-            Grid.Row="1" />
-        
-        <Button 
-            Text="Controllers"
-            HorizontalOptions="End"
-            VerticalOptions="Start"
-            WidthRequest="110"
-            HeightRequest="40"
-            Clicked="Button_OnClicked"
-            Grid.Row="1" />
+
+        <FlexLayout
+            Grid.Row="1"
+            Wrap="Wrap"
+            JustifyContent="SpaceBetween"
+            AlignItems="Center"
+            Padding="6,4"
+            BackgroundColor="#1B1F27">
+
+            <HorizontalStackLayout Spacing="4">
+                <Button
+                    AutomationId="LeftBtn"
+                    Text="L"
+                    WidthRequest="38"
+                    HeightRequest="36"
+                    Pressed="OnLeftButtonPressed"
+                    Released="OnLeftButtonReleased" />
+
+                <Button
+                    AutomationId="RightBtn"
+                    Text="R"
+                    WidthRequest="38"
+                    HeightRequest="36"
+                    Pressed="OnRightButtonPressed"
+                    Released="OnRightButtonReleased" />
+
+                <Button
+                    AutomationId="JumpBtn"
+                    Text="J"
+                    WidthRequest="38"
+                    HeightRequest="36"
+                    Pressed="OnJumpButtonPressed"
+                    Released="OnJumpButtonReleased" />
+            </HorizontalStackLayout>
+
+            <HorizontalStackLayout Spacing="4">
+                <Button
+                    x:Name="NextSceneButton"
+                    AutomationId="NextSceneBtn"
+                    Text="Next Scene"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="OnNextSceneClicked" />
+
+                <Button
+                    x:Name="ToggleActiveButton"
+                    AutomationId="ToggleSceneActiveBtn"
+                    Text="Scene: Active"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="OnToggleSceneActiveClicked" />
+
+                <Button
+                    x:Name="BoostButton"
+                    AutomationId="ToggleBoostBtn"
+                    Text="Boost: Off"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="OnToggleBoostClicked" />
+
+                <Button
+                    AutomationId="SpawnCherryBtn"
+                    Text="+Cherry"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="OnSpawnCherryClicked" />
+
+                <Button
+                    AutomationId="DestroyCherryBtn"
+                    Text="Destroy"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="OnDestroyCherryClicked" />
+            </HorizontalStackLayout>
+
+            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                <Label
+                    Text="Debug"
+                    TextColor="White"
+                    FontSize="12"
+                    VerticalOptions="Center" />
+                <CheckBox
+                    AutomationId="ShowDebugCheckBox"
+                    CheckedChanged="OnShowDebugCheckedChanged"
+                    VerticalOptions="Center" />
+                <Button
+                    AutomationId="ControllersBtn"
+                    Text="Controllers"
+                    HeightRequest="36"
+                    FontSize="12"
+                    Clicked="Button_OnClicked" />
+            </HorizontalStackLayout>
+        </FlexLayout>
+
+        <Label
+            x:Name="DiagnosticsLabel"
+            Grid.Row="2"
+            AutomationId="DiagnosticsLabel"
+            Text="HostState=Uninitialized;Scene=None;SceneState=Created"
+            FontSize="11"
+            Padding="8,3"
+            TextColor="#A0AAB8"
+            BackgroundColor="#16181D" />
     </Grid>
 
 </ContentPage>

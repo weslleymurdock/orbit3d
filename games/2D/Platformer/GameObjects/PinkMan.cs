@@ -1,5 +1,5 @@
 using Orbit.Engine;
-
+using Platformer.Components;
 using IImage = Microsoft.Maui.Graphics.IImage;
 
 namespace Platformer.GameObjects;
@@ -9,26 +9,25 @@ public class PinkMan : GameObject
     private readonly Sprite idleSprite;
     private readonly Sprite runSprite;
     private readonly SettingsService settingsService;
-    private CharacterState state;
-    private float position = 0f;
-    private float yPosition = 0f;
     private readonly PlayerStateManager playerStateManager;
-    private float upwardsMovement;
     private readonly IImage jump;
+    private CharacterState state;
+    private float position;
+    private float yPosition;
+    private float upwardsMovement;
 
-    private const double walkSpeed = 10000d;
-    private const double runSpeed = 2000d;
+    private const double WalkSpeed = 10000d;
+    private const double RunSpeed = 2000d;
 
     private bool isJumping;
     private bool hasStartedJump;
-    
+
     private CharacterState State
     {
         get => state;
         set
         {
             var previousState = state;
-            
             state = value;
 
             if (state != previousState)
@@ -38,25 +37,22 @@ public class PinkMan : GameObject
                     case CharacterState.Idle:
                         idleSprite.Start();
                         runSprite.Stop();
-                
-                        Add(idleSprite);
-                        Remove(runSprite);
+
+                        if (idleSprite.Parent is null)
+                            Add(idleSprite);
+                        if (runSprite.Parent is not null)
+                            Remove(runSprite);
                         break;
-            
+
                     case CharacterState.MovingRight:
-                        idleSprite.Stop();
-                        runSprite.Start();
-                
-                        Remove(idleSprite);
-                        Add(runSprite);
-                        break;
-            
                     case CharacterState.MovingLeft:
                         idleSprite.Stop();
                         runSprite.Start();
-                
-                        Remove(idleSprite);
-                        Add(runSprite);
+
+                        if (idleSprite.Parent is not null)
+                            Remove(idleSprite);
+                        if (runSprite.Parent is null)
+                            Add(runSprite);
                         break;
                 }
 
@@ -64,9 +60,11 @@ public class PinkMan : GameObject
                 {
                     idleSprite.Stop();
                     runSprite.Stop();
-                
-                    Remove(idleSprite);
-                    Remove(runSprite);
+
+                    if (idleSprite.Parent is not null)
+                        Remove(idleSprite);
+                    if (runSprite.Parent is not null)
+                        Remove(runSprite);
 
                     isJumping = true;
                     upwardsMovement = 0.04f;
@@ -79,12 +77,13 @@ public class PinkMan : GameObject
         PlayerStateManager playerStateManager,
         SettingsService settingsService)
     {
+        Name = nameof(PinkMan);
         this.playerStateManager = playerStateManager;
         this.settingsService = settingsService;
-        
+
         state = CharacterState.Idle;
         idleSprite = new Sprite(
-            images: 
+            images:
             [
                 LoadImage("pink_man_idle_1.png"),
                 LoadImage("pink_man_idle_2.png"),
@@ -99,10 +98,13 @@ public class PinkMan : GameObject
                 LoadImage("pink_man_idle_11.png")
             ],
             imageDisplayDuration: 50,
-            autoStart: false);
-        
+            autoStart: false)
+        {
+            Name = "PinkManIdleSprite"
+        };
+
         runSprite = new Sprite(
-            images: 
+            images:
             [
                 LoadImage("pink_man_run_1.png"),
                 LoadImage("pink_man_run_2.png"),
@@ -118,34 +120,46 @@ public class PinkMan : GameObject
                 LoadImage("pink_man_run_12.png")
             ],
             imageDisplayDuration: 50,
-            autoStart: false);
+            autoStart: false)
+        {
+            Name = "PinkManRunSprite"
+        };
 
         jump = LoadImage("pink_man_jump.png");
-        
+
         Add(idleSprite);
         idleSprite.Start();
 
-        this.Bounds = new RectF(0, 0, 64, 64);
+        Bounds = new RectF(0, 0, 64, 64);
     }
+
+    public bool HasSpeedBoost =>
+        TryGetComponent<SpeedBoostComponent>(out var boost) && boost is { IsEnabled: true };
 
     public override void Render(ICanvas canvas, RectF dimensions)
     {
-        // Need to clean this up.
-        this.Bounds = new RectF(position * dimensions.Width, dimensions.Height - 128 - (yPosition * dimensions.Height), 64, 64);
-        
-        idleSprite.Bounds = this.Bounds;
-        runSprite.Bounds = this.Bounds;
+        Bounds = new RectF(position * dimensions.Width, dimensions.Height - 128 - (yPosition * dimensions.Height), 64, 64);
+
+        idleSprite.Bounds = Bounds;
+        runSprite.Bounds = Bounds;
 
         if (isJumping)
         {
-            canvas.DrawImage(jump, this.Bounds.X, this.Bounds.Y, this.Bounds.Width, this.Bounds.Height);
+            canvas.DrawImage(jump, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height);
         }
 
-        if (this.settingsService.ShowDebug)
+        if (HasSpeedBoost)
+        {
+            canvas.StrokeColor = Colors.Gold;
+            canvas.StrokeSize = 2;
+            canvas.DrawRoundedRectangle(Bounds.Inflate(new SizeF(3, 3)), 8);
+        }
+
+        if (settingsService.ShowDebug)
         {
             canvas.StrokeColor = Colors.Red;
             canvas.StrokeSize = 1;
-            canvas.DrawRectangle(this.Bounds);
+            canvas.DrawRectangle(Bounds);
         }
 
         base.Render(canvas, dimensions);
@@ -155,27 +169,38 @@ public class PinkMan : GameObject
     {
         base.Update(millisecondsSinceLastUpdate);
 
-        var collisions = CurrentScene.GameObjectsSnapshot.OfType<Cherries>().Where(x => x.Bounds.IntersectsWith(this.Bounds)).ToList();
-
-        foreach (var collision in collisions)
+        var scene = CurrentScene;
+        if (scene is not null)
         {
-            collision.Collide();
+            var snapshot = scene.GameObjectsSnapshot;
+            for (var i = 0; i < snapshot.Count; i++)
+            {
+                if (snapshot[i] is Cherries { IsPendingDestruction: false, IsDestroyed: false } cherry &&
+                    cherry.Bounds.IntersectsWith(Bounds))
+                {
+                    cherry.Collide();
+                }
+            }
+
+            if (isJumping && hasStartedJump)
+            {
+                for (var i = 0; i < snapshot.Count; i++)
+                {
+                    if (snapshot[i] is FloorTile floor && floor.Bounds.IntersectsWith(Bounds))
+                    {
+                        isJumping = false;
+                        hasStartedJump = false;
+                        break;
+                    }
+                }
+            }
         }
 
-        if (isJumping && hasStartedJump &&
-            CurrentScene.GameObjectsSnapshot.OfType<FloorTile>().Any(x => x.Bounds.IntersectsWith(this.Bounds)))
+        var actualState = playerStateManager.State;
+        var divisor = actualState.HasFlag(CharacterState.Running) ? RunSpeed : WalkSpeed;
+        if (TryGetComponent<SpeedBoostComponent>(out var boost) && boost is { IsActive: true })
         {
-            isJumping = false;   
-            hasStartedJump = false;
-        }
-
-        CharacterState actualState = this.playerStateManager.State;
-
-        double divisor = walkSpeed;
-        
-        if (this.playerStateManager.State.HasFlag(CharacterState.Running))
-        {
-            divisor = runSpeed;
+            divisor /= boost.Multiplier;
         }
 
         State = actualState;
@@ -192,9 +217,7 @@ public class PinkMan : GameObject
         if (isJumping)
         {
             hasStartedJump = true;
-            
             yPosition = Math.Clamp(yPosition + upwardsMovement, 0, 1);
-
             upwardsMovement -= 0.004f;
         }
     }

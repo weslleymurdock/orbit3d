@@ -12,6 +12,8 @@ public readonly record struct AnimationGameDiagnostics
 {
     public required string Phase { get; init; }
     public required string HostState { get; init; }
+    public required string SceneState { get; init; }
+    public required int AttachedComponents { get; init; }
     public required bool HasContext { get; init; }
     public required bool HasAssets { get; init; }
     public required int BoneCount { get; init; }
@@ -37,8 +39,9 @@ public readonly record struct AnimationGameDiagnostics
 }
 
 /// <summary>
-/// Backend-neutral 3D skeletal animation game coordinated by <see cref="GameHost"/>.
-/// Owns scene state, asset loading, camera state, and <see cref="AnimationEvaluator"/> updates through <see cref="GameTime"/>
+/// Backend-neutral 3D skeletal animation game coordinated by <see cref="GameHost"/> and <see cref="SceneManager3D"/>.
+/// Owns <see cref="Scene3D"/> lifecycle, <see cref="Node3D"/> hierarchy, asset loading, camera state,
+/// and <see cref="SkeletalAnimationComponent"/> updates through <see cref="GameTime"/>
 /// without referencing any concrete graphics backend SDK.
 /// </summary>
 public sealed class AnimationGame : Game3D
@@ -61,6 +64,8 @@ public sealed class AnimationGame : Game3D
     private readonly object stateSync = new();
 
     private Scene3D? scene;
+    private Node3D? actorRootNode;
+    private SkeletalAnimationComponent? animationComponent;
     private Model3D? loadedModel;
     private AnimationEvaluator? evaluator;
     private Light3D[] cachedLights = [];
@@ -158,9 +163,21 @@ public sealed class AnimationGame : Game3D
         }
 
         ComputeModelBounds(model, out var center, out var radius);
-        var runtimeScene = new Scene3D();
-        model.RootNode.Name = DefaultModelAssetName;
-        model.RootNode.SetParent(runtimeScene.RootNode);
+
+        var animEvaluator = new AnimationEvaluator(model.Skeleton, model.Animations)
+        {
+            IsLooping = true,
+            PlaybackSpeed = SpeedPresets[speedPresetIndex]
+        };
+        animEvaluator.Play();
+
+        var animComponent = new SkeletalAnimationComponent(animEvaluator);
+        var modelInstanceNode = model.CreateInstanceHierarchy();
+        modelInstanceNode.Name = DefaultModelAssetName;
+        modelInstanceNode.AddComponent(animComponent);
+
+        var runtimeScene = new Scene3D { Name = "IdleAnimationScene" };
+        modelInstanceNode.SetParent(runtimeScene.RootNode);
         runtimeScene.MainCamera = new Camera3D
         {
             FieldOfView = MathF.PI / 4f,
@@ -176,24 +193,28 @@ public sealed class AnimationGame : Game3D
         };
         runtimeScene.Lights.Add(keyLight);
 
-        var animEvaluator = new AnimationEvaluator(model.Skeleton, model.Animations)
-        {
-            IsLooping = true,
-            PlaybackSpeed = SpeedPresets[speedPresetIndex]
-        };
-        animEvaluator.Play();
+        await SceneManager.TransitionToAsync(
+            runtimeScene,
+            new SceneTransitionOptions
+            {
+                Mode = SceneTransitionMode.Immediate,
+                ActivateIncomingScene = State is GameLifecycleState.Running or GameLifecycleState.Paused,
+                UnloadPreviousScene = true
+            },
+            cancellationToken).ConfigureAwait(false);
 
         var names = model.Animations.Select(static c => c.Name).ToArray();
         lock (stateSync)
         {
             loadedModel = model;
             scene = runtimeScene;
+            actorRootNode = modelInstanceNode;
+            animationComponent = animComponent;
             cachedLights = [keyLight];
             evaluator = animEvaluator;
             cameraTarget = center;
             cameraDistance = Math.Max(2.5f, radius * 2.4f);
             ClipNames = names;
-            SceneView.SetScene(runtimeScene);
         }
     }
 
@@ -222,18 +243,19 @@ public sealed class AnimationGame : Game3D
     }
 
     /// <inheritdoc />
-    protected override Task OnUnloadAsync(CancellationToken cancellationToken = default)
+    protected override async Task OnUnloadAsync(CancellationToken cancellationToken = default)
     {
+        await base.OnUnloadAsync(cancellationToken).ConfigureAwait(false);
         lock (stateSync)
         {
+            animationComponent = null;
+            actorRootNode = null;
             evaluator = null;
             scene = null;
             loadedModel = null;
             cachedLights = [];
             ClipNames = [];
         }
-
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -242,6 +264,7 @@ public sealed class AnimationGame : Game3D
         lock (stateSync)
         {
             fixedStepCount++;
+            base.FixedUpdate(gameTime);
         }
     }
 
@@ -251,7 +274,7 @@ public sealed class AnimationGame : Game3D
         lock (stateSync)
         {
             updateFrameCount++;
-            evaluator?.Update(gameTime.ElapsedSeconds);
+            base.Update(gameTime);
         }
     }
 
@@ -298,15 +321,23 @@ public sealed class AnimationGame : Game3D
         {
             var width = SurfaceWidth;
             var height = SurfaceHeight;
-            if (scene is null || skinnedPipeline is null || width <= 0 || height <= 0)
+            var activeScene = SceneManager.CurrentScene ?? scene;
+            if (activeScene is null || skinnedPipeline is null || width <= 0 || height <= 0)
                 return;
 
-            var camera = scene.MainCamera!;
-            camera.AspectRatio = width / (float)height;
-            UpdateCameraTransformLocked(camera);
+            var camera = activeScene.MainCamera;
+            if (camera is not null)
+            {
+                camera.AspectRatio = width / (float)height;
+                UpdateCameraTransformLocked(camera);
+            }
 
-            var queue = scene.BuildRenderQueue(camera, width, height);
-            renderer.SetCamera(camera.ViewMatrix, camera.ProjectionMatrix);
+            var queue = activeScene.BuildRenderQueue(camera, width, height);
+            if (camera is not null)
+            {
+                renderer.SetCamera(camera.ViewMatrix, camera.ProjectionMatrix);
+            }
+
             renderer.SetLights(cachedLights);
             if (evaluator is not null)
                 renderer.SetBoneMatrices(evaluator.BoneMatrices);
@@ -342,6 +373,25 @@ public sealed class AnimationGame : Game3D
         FrameRendered?.Invoke(metrics, isFirstFrameOnContext);
     }
 
+    public void DeactivateScene()
+    {
+        lock (stateSync)
+        {
+            SceneManager.DeactivateCurrentScene();
+        }
+    }
+
+    public void ActivateScene()
+    {
+        lock (stateSync)
+        {
+            if (SceneManager.CurrentScene is { LifecycleState: SceneLifecycleState.Loaded or SceneLifecycleState.Inactive })
+            {
+                SceneManager.ActivateCurrentScene();
+            }
+        }
+    }
+
     public void OrbitCamera(float yawDelta, float pitchDelta)
     {
         lock (stateSync)
@@ -372,6 +422,11 @@ public sealed class AnimationGame : Game3D
 
         lock (stateSync)
         {
+            if (SceneManager.CurrentScene is { LifecycleState: SceneLifecycleState.Loaded or SceneLifecycleState.Inactive })
+            {
+                SceneManager.ActivateCurrentScene();
+            }
+
             evaluator?.Play();
         }
     }
@@ -456,6 +511,7 @@ public sealed class AnimationGame : Game3D
     {
         lock (stateSync)
         {
+            var activeScene = SceneManager.CurrentScene ?? scene;
             var hasContext = HasActiveGraphicsContext;
             var hasAssets = loadedModel is not null;
             var frames = TotalRenderedFrames;
@@ -470,6 +526,8 @@ public sealed class AnimationGame : Game3D
             var speed = evaluator?.PlaybackSpeed ?? SpeedPresets[speedPresetIndex];
             var loop = evaluator?.IsLooping ?? true;
             var poseHash = evaluator is not null ? ComputePoseHash(evaluator.BoneMatrices) : 0u;
+            var sceneState = activeScene?.LifecycleState.ToString() ?? "None";
+            var componentCount = actorRootNode?.Components.Count ?? (animationComponent is not null ? 1 : 0);
             var phase = hasContext && hasAssets && hasRenderedCurrentContextFrame
                 ? "Rendering"
                 : (hasContext ? "ContextCreated" : (hasAssets ? "AssetsLoaded" : "Importing"));
@@ -478,6 +536,8 @@ public sealed class AnimationGame : Game3D
             {
                 Phase = phase,
                 HostState = State.ToString(),
+                SceneState = sceneState,
+                AttachedComponents = componentCount,
                 HasContext = hasContext,
                 HasAssets = hasAssets,
                 BoneCount = boneCount,

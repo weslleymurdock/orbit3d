@@ -1,64 +1,30 @@
-using Orbit.Engine;
-
 using Platformer.GameObjects;
-
-using IImage = Microsoft.Maui.Graphics.IImage;
 
 namespace Platformer.GameScenes;
 
-public class FirstScene : GameScene
+public class FirstScene : PlatformerLevelScene
 {
-    private readonly SettingsService settingsService;
-    private readonly IImage tile;
-    private long renderedFrames;
+    public const string SceneKey = "Level1";
 
-    public long RenderedFrames => Interlocked.Read(ref renderedFrames);
-    
     public FirstScene(
         PinkMan pinkMan,
         FloorTile floorTile,
         SettingsService settingsService)
+        : base(
+            sceneName: SceneKey,
+            displayTitle: "Level 1 - Orchard",
+            pinkMan: pinkMan,
+            floorTile: floorTile,
+            settingsService: settingsService,
+            atmosphereTint: null)
     {
-        this.settingsService = settingsService;
-        
-        Add(pinkMan);
-        Add(floorTile);
-        
-        for (int i = 2; i < 12; i++)
-        {
-            var cherries = new Cherries(this.settingsService, i * 0.08f);
-            
-            Add(cherries);   
-        }
-        
-        tile = LoadImage("purple.png");
     }
 
-    public override void Render(ICanvas canvas, RectF dimensions)
+    protected override void PopulateInitialCherries()
     {
-        Interlocked.Increment(ref renderedFrames);
-        var columns = dimensions.Width / 64;
-        var rows = dimensions.Height / 64;
-        
-        for (int y = 0; y < rows; y++)
+        for (var i = 2; i < 12; i++)
         {
-            for (int x = 0; x < columns; x++)
-            {
-                canvas.DrawImage(tile, x * 64, y * 64, 64, 64);
-            }   
+            AddCherry(i * 0.08f, verticalOffsetRatio: 0f, bobAmplitude: 5f, bobFrequency: 3.2f);
         }
-
-        if (this.settingsService.ShowDebug)
-        {
-            canvas.FontSize = 50;
-            canvas.FontColor = Colors.Red;
-            canvas.DrawString(
-                GameObjectsSnapshot.Count.ToString(),
-                dimensions,
-                HorizontalAlignment.Right,
-                VerticalAlignment.Top);   
-        }
-        
-        base.Render(canvas, dimensions);
     }
 }

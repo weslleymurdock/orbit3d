@@ -85,6 +85,14 @@ public class GameSceneView3D
     }
 
     /// <summary>
+    /// Clears the active scene reference from this view without disposing the graphics device or surface.
+    /// </summary>
+    public void ClearScene()
+    {
+        Scene = null;
+    }
+
+    /// <summary>
     /// Assigns the render device and renderer for the view.
     /// </summary>
     public void Initialize(IRenderDevice device, IRenderer3D renderer)

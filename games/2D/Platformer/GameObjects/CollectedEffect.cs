@@ -9,10 +9,11 @@ public class CollectedEffect : GameObject
 
     public CollectedEffect(SettingsService settingsService)
     {
+        Name = nameof(CollectedEffect);
         this.settingsService = settingsService;
-        
+
         sprite = new Sprite(
-            images: 
+            images:
             [
                 LoadImage("collected_1.png"),
                 LoadImage("collected_2.png"),
@@ -22,20 +23,23 @@ public class CollectedEffect : GameObject
                 LoadImage("collected_6.png")
             ],
             imageDisplayDuration: 50,
-            playMode: Sprite.PlayModeType.Single);
-        
+            playMode: Sprite.PlayModeType.Single)
+        {
+            Name = "CollectedEffectSprite"
+        };
+
         Add(sprite);
     }
 
     public override void Render(ICanvas canvas, RectF dimensions)
     {
-        sprite.Bounds = this.Bounds;
-        
-        if (this.settingsService.ShowDebug)
+        sprite.Bounds = Bounds;
+
+        if (settingsService.ShowDebug)
         {
             canvas.StrokeColor = Colors.Red;
             canvas.StrokeSize = 1;
-            canvas.DrawRectangle(this.Bounds);
+            canvas.DrawRectangle(Bounds);
         }
 
         base.Render(canvas, dimensions);
@@ -45,9 +49,9 @@ public class CollectedEffect : GameObject
     {
         base.Update(millisecondsSinceLastUpdate);
 
-        if (sprite.IsRunning is false)
+        if (!sprite.IsRunning && !IsPendingDestruction)
         {
-            CurrentScene.Remove(this);
+            Destroy();
         }
     }
 }

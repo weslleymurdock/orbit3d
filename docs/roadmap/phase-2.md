@@ -54,12 +54,20 @@ All stages below are planned, not implemented or validated. Inspect existing cod
 **Scope:** Scene activation/deactivation/load/unload/transitions; object/component lifecycle; runtime attachment/removal; active/enabled state; deferred destruction; deterministic update ordering; safe mutation during iteration; 2D/3D scene coordination while retaining distinct spatial models.
 
 **DoD**
-- [ ] Scene lifecycle is explicit and tested.
-- [ ] Objects/components have deterministic initialize/update/fixed-update/dispose semantics.
-- [ ] Runtime attachment/removal/destruction is safe.
-- [ ] Existing `GameScene`, `GameSceneManager`, `Node3D` and `Scene3D` are reused/evolved with compatibility documented.
-- [ ] No mandatory ECS architecture is introduced.
-- [ ] A sample demonstrates multiple scenes and transitions.
+- [x] Scene lifecycle is explicit and tested.
+- [x] Objects/components have deterministic initialize/update/fixed-update/dispose semantics.
+- [x] Runtime attachment/removal/destruction is safe.
+- [x] Existing `GameScene`, `GameSceneManager`, `Node3D` and `Scene3D` are reused/evolved with compatibility documented.
+- [x] No mandatory ECS architecture is introduced.
+- [x] A sample demonstrates multiple scenes and transitions.
+- [ ] Real samples and UI tests execute across all four supported targets (`Windows`, `Android`, `iOS`, and `Mac Catalyst`).
+
+**Current Implementation & Validation Status (In Progress — Pending Windows Appium, Android Device/Emulator & Remote macOS Execution):**
+- Implemented explicit `SceneLifecycleState` (`ISceneLifecycle`), `SceneTransitionMode` (`SceneTransitionOptions`, `ISceneManager<TScene>`), and composable `IComponentHost` / `IGameComponent` / `GameComponent` / `GameComponent<TOwner>` in `Orbit.Engine`.
+- Evolved 2D `GameScene`, `GameObject`, `GameObjectContainer`, `GameSceneManager`, and `SceneGame2D` (`Orbit.Engine`) and 3D `Scene3D`, `Node3D`, `SceneManager3D`, `Model3D.CreateInstanceHierarchy()`, `SkeletalAnimationComponent`, and `Game3D` (`Orbit3D.Engine`) with non-overlapping `IsActive` / `IsEnabled` / `IsVisible` semantics, safe deferred destruction, cached mutation-safe snapshots, and pass-token duplicate-update prevention while keeping `Node3D` and `GameObject` spatially independent.
+- Updated `games/2D/Platformer` (`FirstScene`, `SecondScene`, `VerticalBobComponent`, `SpeedBoostComponent`, immediate/deferred transitions, activation/deactivation, deferred destruction, and lifecycle diagnostics) and `games/3D/AnimationSample` (`SceneManager3D` lifecycle + `SkeletalAnimationComponent` on `Node3D` preserving `Idle.fbx` and all UI automation identifiers).
+- Validated unit/integration suites (`Orbit.Engine.Tests` `net11.0`: 20/20; `Orbit3D.Engine.Tests` `net11.0`: 73/73, `net11.0-windows10.0.19041.0`: 87/87; `AnimationSample.UITests` `Category=Artifact`: 4/4; `SilkTriangleSample.UITests` `Category=Artifact`: 9/9), Windows and Android Release builds (0 errors across all engine, sample, and test projects), and live Windows desktop execution of `Platformer`, `AnimationSample` (including `Scene3D` deactivation/reactivation and WGL context recreation), and `SilkTriangleSample`.
+- Remaining for Stage 13 completion: Windows Appium `wincore` UI test execution (blocked by missing `appium` CLI on current Windows host), live Android device/emulator execution and `uiautomator2` UI tests (`adb devices` empty and `emulator.exe` unavailable on current Windows host), and iOS/Mac Catalyst builds, execution, and `xcuitest`/`mac2` UI tests on the remote `macOS 27.2` VS Code Remote - SSH workspace.
 
 ## Stage 14 — Unified Input and Action Mapping
 **Goal:** Evolve current keyboard/gamepad integrations into device-independent gameplay input.

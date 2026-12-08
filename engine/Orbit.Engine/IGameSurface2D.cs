@@ -44,34 +44,54 @@ public interface IGameSurface2D
 }
 
 /// <summary>
-/// Reusable <see cref="Game"/> implementation that coordinates an <see cref="IGameScene"/> and an optional <see cref="IGameSurface2D"/>
+/// Reusable <see cref="Game"/> implementation that coordinates a <see cref="GameSceneManager"/>, active <see cref="IGameScene"/> lifecycle,
+/// immediate/deferred scene transitions, and an optional <see cref="IGameSurface2D"/>
 /// while preserving the <c>GameSceneView -&gt; GraphicsView -&gt; IDrawable -&gt; ICanvas</c> rendering path.
 /// </summary>
 public class SceneGame2D : Game
 {
     private readonly Func<CancellationToken, Task<IGameScene>>? sceneFactory;
-    private readonly object surfaceLock = new();
-    private IGameSurface2D? surface;
+    private readonly bool ownsSceneManager;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="SceneGame2D"/> class for derived classes that assign <see cref="SetCurrentScene"/> during <see cref="OnLoadAsync"/>.
+    /// Initializes a new instance of the <see cref="SceneGame2D"/> class for derived classes that register scenes on <see cref="SceneManager"/>
+    /// or call <see cref="SetCurrentScene"/> during <see cref="OnLoadAsync"/>.
     /// </summary>
     /// <param name="surface">Optional 2D presentation surface.</param>
-    protected SceneGame2D(IGameSurface2D? surface = null)
+    /// <param name="serviceScopeFactory">Optional service scope factory for per-scene dependency scopes.</param>
+    protected SceneGame2D(IGameSurface2D? surface = null, IServiceScopeFactory? serviceScopeFactory = null)
+        : this(new GameSceneManager(serviceScopeFactory), surface, ownsSceneManager: true)
     {
-        this.surface = surface;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SceneGame2D"/> class using an externally supplied <see cref="GameSceneManager"/>.
+    /// </summary>
+    /// <param name="sceneManager">The scene manager used to coordinate scenes for this game.</param>
+    /// <param name="surface">Optional 2D presentation surface.</param>
+    /// <param name="ownsSceneManager">Whether disposing this game also disposes <paramref name="sceneManager"/>.</param>
+    public SceneGame2D(GameSceneManager sceneManager, IGameSurface2D? surface = null, bool ownsSceneManager = false)
+    {
+        ArgumentNullException.ThrowIfNull(sceneManager);
+        SceneManager = sceneManager;
+        this.ownsSceneManager = ownsSceneManager;
+        SceneManager.BindToGameHost(ShouldActivateIncomingScenes);
+        if (surface is not null)
+        {
+            SceneManager.AttachSurface(surface);
+        }
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SceneGame2D"/> class with an existing scene instance.
     /// </summary>
-    /// <param name="scene">The 2D scene to run.</param>
+    /// <param name="scene">The initial 2D scene to run.</param>
     /// <param name="surface">Optional 2D presentation surface.</param>
     public SceneGame2D(IGameScene scene, IGameSurface2D? surface = null)
+        : this(new GameSceneManager(), surface, ownsSceneManager: true)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        this.sceneFactory = _ => Task.FromResult(scene);
-        this.surface = surface;
+        sceneFactory = _ => Task.FromResult(scene);
     }
 
     /// <summary>
@@ -80,10 +100,10 @@ public class SceneGame2D : Game
     /// <param name="sceneFactory">Factory that creates the initial <see cref="IGameScene"/> during loading.</param>
     /// <param name="surface">Optional 2D presentation surface.</param>
     public SceneGame2D(Func<IGameScene> sceneFactory, IGameSurface2D? surface = null)
+        : this(new GameSceneManager(), surface, ownsSceneManager: true)
     {
         ArgumentNullException.ThrowIfNull(sceneFactory);
         this.sceneFactory = _ => Task.FromResult(sceneFactory());
-        this.surface = surface;
     }
 
     /// <summary>
@@ -92,28 +112,26 @@ public class SceneGame2D : Game
     /// <param name="sceneFactory">Asynchronous factory that creates the initial <see cref="IGameScene"/> during loading.</param>
     /// <param name="surface">Optional 2D presentation surface.</param>
     public SceneGame2D(Func<CancellationToken, Task<IGameScene>> sceneFactory, IGameSurface2D? surface = null)
+        : this(new GameSceneManager(), surface, ownsSceneManager: true)
     {
         ArgumentNullException.ThrowIfNull(sceneFactory);
         this.sceneFactory = sceneFactory;
-        this.surface = surface;
     }
+
+    /// <summary>
+    /// Gets the 2D scene manager coordinating scenes and transitions for this game.
+    /// </summary>
+    public GameSceneManager SceneManager { get; }
 
     /// <summary>
     /// Gets the currently loaded 2D scene, if any.
     /// </summary>
-    public IGameScene? CurrentScene { get; private set; }
+    public IGameScene? CurrentScene => SceneManager.CurrentScene;
 
     /// <summary>
     /// Gets the currently attached 2D surface, if any.
     /// </summary>
-    public IGameSurface2D? Surface
-    {
-        get
-        {
-            lock (surfaceLock)
-                return surface;
-        }
-    }
+    public IGameSurface2D? Surface => SceneManager.Surface;
 
     /// <summary>
     /// Attaches or replaces the 2D presentation surface without recreating gameplay state.
@@ -121,18 +139,7 @@ public class SceneGame2D : Game
     /// <param name="gameSurface">The 2D surface to attach, or <see langword="null"/> to run headlessly.</param>
     public void AttachSurface(IGameSurface2D? gameSurface)
     {
-        IGameScene? activeScene;
-        lock (surfaceLock)
-        {
-            surface = gameSurface;
-            activeScene = CurrentScene;
-        }
-
-        if (gameSurface is not null && activeScene is not null)
-        {
-            gameSurface.Scene = activeScene;
-            gameSurface.RequestRedraw();
-        }
+        SceneManager.AttachSurface(gameSurface);
         Host?.NotifySurfaceAvailabilityChanged(gameSurface is not null);
     }
 
@@ -141,34 +148,17 @@ public class SceneGame2D : Game
     /// </summary>
     public void DetachSurface()
     {
-        lock (surfaceLock)
-        {
-            surface = null;
-        }
+        SceneManager.DetachSurface();
         Host?.NotifySurfaceAvailabilityChanged(false);
     }
 
     /// <summary>
-    /// Assigns the active 2D scene and synchronizes any attached <see cref="IGameSurface2D"/>.
+    /// Assigns the current 2D scene directly, ensuring it is initialized and loaded, and synchronizes any attached <see cref="IGameSurface2D"/>.
     /// </summary>
-    /// <param name="scene">The loaded scene to activate, or <see langword="null"/> to clear.</param>
+    /// <param name="scene">The scene to set, or <see langword="null"/> to unload the current scene.</param>
     protected void SetCurrentScene(IGameScene? scene)
     {
-        IGameSurface2D? activeSurface;
-        lock (surfaceLock)
-        {
-            CurrentScene = scene;
-            activeSurface = surface;
-        }
-
-        if (activeSurface is not null)
-        {
-            activeSurface.Scene = scene;
-            if (scene is not null)
-            {
-                activeSurface.RequestRedraw();
-            }
-        }
+        SceneManager.CommitDirectSceneFromHost(scene, activateIncoming: ShouldActivateIncomingScenes());
     }
 
     /// <inheritdoc />
@@ -181,29 +171,32 @@ public class SceneGame2D : Game
         var loadedScene = await sceneFactory(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The 2D scene factory returned null.");
 
-        SetCurrentScene(loadedScene);
+        await SceneManager.TransitionToAsync(
+            loadedScene,
+            new SceneTransitionOptions
+            {
+                Mode = SceneTransitionMode.Immediate,
+                ActivateIncomingScene = false,
+                UnloadPreviousScene = true
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    protected internal override void OnStarted()
+    {
+        if (SceneManager.CurrentScene is { LifecycleState: SceneLifecycleState.Loaded or SceneLifecycleState.Inactive })
+        {
+            SceneManager.ActivateCurrentScene();
+        }
     }
 
     /// <inheritdoc />
     protected internal override Task OnUnloadAsync(CancellationToken cancellationToken = default)
     {
-        IGameSurface2D? activeSurface;
-        IGameScene? unloadedScene;
-        lock (surfaceLock)
+        if (!SceneManager.IsDisposed)
         {
-            activeSurface = surface;
-            unloadedScene = CurrentScene;
-            CurrentScene = null;
-        }
-
-        if (activeSurface is not null && ReferenceEquals(activeSurface.Scene, unloadedScene))
-        {
-            activeSurface.Scene = null;
-        }
-
-        if (unloadedScene is IDisposable disposableScene)
-        {
-            disposableScene.Dispose();
+            SceneManager.UnloadCurrentScene();
         }
 
         return Task.CompletedTask;
@@ -212,65 +205,32 @@ public class SceneGame2D : Game
     /// <inheritdoc />
     protected internal override void FixedUpdate(GameTime gameTime)
     {
-        var activeScene = CurrentScene;
-        if (activeScene is null)
-            return;
-
-        if (activeScene is IFixedUpdate fixedScene)
-        {
-            fixedScene.FixedUpdate(gameTime);
-        }
-
-        if (activeScene is GameObjectContainer container)
-        {
-            DispatchFixedUpdateToChildren(container, gameTime);
-        }
+        SceneManager.FixedUpdate(gameTime);
     }
 
     /// <inheritdoc />
     protected internal override void Update(GameTime gameTime)
     {
-        var activeScene = CurrentScene;
-        if (activeScene is null)
-            return;
-
-        if (activeScene is IGameTimeUpdate timeAwareScene)
-        {
-            timeAwareScene.Update(gameTime);
-        }
-        else
-        {
-            activeScene.Update(gameTime.ElapsedMilliseconds);
-        }
+        SceneManager.Update(gameTime);
     }
 
     /// <inheritdoc />
     protected internal override void Draw(GameTime gameTime)
     {
-        IGameSurface2D? activeSurface;
-        lock (surfaceLock)
-        {
-            activeSurface = surface;
-        }
-
-        activeSurface?.RequestRedraw();
+        SceneManager.Surface?.RequestRedraw();
     }
 
-    private static void DispatchFixedUpdateToChildren(GameObjectContainer container, GameTime gameTime)
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
     {
-        var snapshot = container.GameObjectsSnapshot;
-        for (var i = 0; i < snapshot.Count; i++)
+        if (disposing && ownsSceneManager && !SceneManager.IsDisposed)
         {
-            var child = snapshot[i];
-            if (child is IFixedUpdate fixedChild)
-            {
-                fixedChild.FixedUpdate(gameTime);
-            }
-
-            if (child is GameObjectContainer nestedContainer)
-            {
-                DispatchFixedUpdateToChildren(nestedContainer, gameTime);
-            }
+            SceneManager.Dispose();
         }
+
+        base.Dispose(disposing);
     }
+
+    private bool ShouldActivateIncomingScenes() =>
+        State is GameLifecycleState.Running or GameLifecycleState.Paused;
 }

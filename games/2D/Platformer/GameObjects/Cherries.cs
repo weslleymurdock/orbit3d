@@ -1,4 +1,5 @@
 using Orbit.Engine;
+using Platformer.Components;
 
 namespace Platformer.GameObjects;
 
@@ -6,15 +7,24 @@ public class Cherries : GameObject
 {
     private readonly SettingsService settingsService;
     private readonly float x;
+    private readonly float verticalOffsetRatio;
     private readonly Sprite sprite;
+    private readonly VerticalBobComponent bobComponent;
 
-    public Cherries(SettingsService settingsService, float x)
+    public Cherries(
+        SettingsService settingsService,
+        float x,
+        float verticalOffsetRatio = 0f,
+        float bobAmplitude = 5f,
+        float bobFrequency = 3.5f)
     {
+        Name = $"Cherries_{x:F2}";
         this.settingsService = settingsService;
         this.x = x;
+        this.verticalOffsetRatio = verticalOffsetRatio;
 
         sprite = new Sprite(
-            images: 
+            images:
             [
                 LoadImage("cherries_1.png"),
                 LoadImage("cherries_2.png"),
@@ -34,23 +44,29 @@ public class Cherries : GameObject
                 LoadImage("cherries_16.png"),
                 LoadImage("cherries_17.png")
             ],
-            imageDisplayDuration: 50);
-        
+            imageDisplayDuration: 50)
+        {
+            Name = "CherriesSprite"
+        };
+
         Add(sprite);
+        bobComponent = AddComponent(new VerticalBobComponent(bobAmplitude, bobFrequency, x * 10f));
     }
+
+    public event Action<Cherries>? Collected;
 
     public override void Render(ICanvas canvas, RectF dimensions)
     {
-        // Need to clean this up.
-        this.Bounds = new RectF(this.x * dimensions.Width, dimensions.Height - 128, 64, 64);
-        
-        sprite.Bounds = this.Bounds;
+        var baseY = dimensions.Height - 128 - (verticalOffsetRatio * dimensions.Height);
+        Bounds = new RectF(x * dimensions.Width, baseY + bobComponent.CurrentOffsetY, 64, 64);
 
-        if (this.settingsService.ShowDebug)
+        sprite.Bounds = Bounds;
+
+        if (settingsService.ShowDebug)
         {
             canvas.StrokeColor = Colors.Red;
             canvas.StrokeSize = 1;
-            canvas.DrawRectangle(this.Bounds);
+            canvas.DrawRectangle(Bounds);
         }
 
         base.Render(canvas, dimensions);
@@ -58,7 +74,16 @@ public class Cherries : GameObject
 
     internal void Collide()
     {
-        CurrentScene.Remove(this);
-        CurrentScene.Add(new CollectedEffect(this.settingsService) { Bounds = this.Bounds });
+        if (IsPendingDestruction || IsDestroyed)
+            return;
+
+        var scene = CurrentScene;
+        var spawnBounds = Bounds;
+
+        // Request safe deferred destruction during Update without mutating active container enumerators.
+        Destroy();
+
+        scene?.Add(new CollectedEffect(settingsService) { Bounds = spawnBounds });
+        Collected?.Invoke(this);
     }
 }

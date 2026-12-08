@@ -34,13 +34,19 @@ All stages below are planned, not implemented or validated. Inspect existing cod
 **Scope:** Programmatic `Game`/host API; deterministic initialize/load/run/pause/resume/shutdown/dispose phases; backend-neutral `GameTime`; variable `Update`, fixed-step `FixedUpdate` and `Draw`; frame pacing, accumulated time and catch-up limits; MAUI lifecycle/UI-thread integration; optional 2D/3D hosts without requiring both renderers.
 
 **DoD**
-- [ ] A sample starts through the public runtime without implementing its own scheduling loop.
-- [ ] Lifecycle transitions are deterministic and unit-tested.
-- [ ] Variable/fixed update timing semantics are documented and tested.
-- [ ] Pause/resume and app suspension avoid unbounded delta-time spikes.
-- [ ] Existing 2D and 3D surface lifecycles remain compatible.
-- [ ] Runtime APIs expose no backend types.
+- [x] A sample starts through the public runtime without implementing its own scheduling loop.
+- [x] Lifecycle transitions are deterministic and unit-tested.
+- [x] Variable/fixed update timing semantics are documented and tested.
+- [x] Pause/resume and app suspension avoid unbounded delta-time spikes.
+- [x] Existing 2D and 3D surface lifecycles remain compatible.
+- [x] Runtime APIs expose no backend types.
 - [ ] Real samples execute on all four supported targets; 2D/3D regressions are checked.
+
+**Current Implementation & Validation Status (In Progress — Pending Android Device/Emulator & Remote macOS Execution):**
+- Implemented `Game`, `IGameHost`, `GameHost`, `GameRuntimeOptions`, `GameLifecycleState`, `GameTime`, `IGameClock` (`SystemGameClock`), `IGameUpdateScheduler` (`DispatcherGameUpdateScheduler`, `PeriodicTimerGameUpdateScheduler`, `ManualGameUpdateScheduler`), `IGameApplicationLifecycle`, `IGameSurface2D`, and `SceneGame2D` in `Orbit.Engine`; `IGraphicsRenderSurface`, `GameRenderHost3D`, `Game3D`, `MeshBufferUploader`, and `IRenderer3D.Metrics` in `Orbit3D.Engine`; and `SilkGraphicsRenderSurface` in `Orbit3D.Graphics.Silk`.
+- Migrated `games/3D/AnimationSample` (`AnimationGame : Game3D`) and `games/2D/Platformer` (`PlatformerGame : SceneGame2D`) to `GameHost`, preserving `games/3D/SilkTriangleSample` compatibility.
+- Validated unit/integration suites (`Orbit.Engine.Tests` `net11.0`: 12/12; `Orbit3D.Engine.Tests` `net11.0`: 66/66, `net11.0-windows10.0.19041.0`: 80/80), Windows/Android Release builds (0 errors), and live Windows desktop execution of `Platformer`, `AnimationSample` (including pause/resume, simulated suspension, and WGL context recreation), and `SilkTriangleSample`.
+- Remaining for Stage 12 completion: Windows Appium `wincore` execution (blocked by missing global `appium` CLI on current host), live Android device/emulator execution (`adb` device/AVD unavailable on current host), and iOS/Mac Catalyst execution on the remote `macOS 27.2` VS Code Remote - SSH workspace.
 
 ## Stage 13 — Scene and Game Object Runtime
 **Goal:** Evolve scene/object lifecycle and composable components without an ECS rewrite.

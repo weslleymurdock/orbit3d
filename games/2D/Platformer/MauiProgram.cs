@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Orbit.Engine;
 using Orbit.Input;
 
@@ -35,6 +35,7 @@ public static class MauiProgram
 #endif
 
 		builder.Services.AddTransient<MainPage>();
+		builder.Services.AddTransient<PlatformerGame>();
 		builder.Services.RegisterGameObjects();
 		builder.Services.RegisterScenes();
 

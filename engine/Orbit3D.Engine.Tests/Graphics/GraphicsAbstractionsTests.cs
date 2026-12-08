@@ -338,6 +338,7 @@ public class GraphicsAbstractionsTests
         public IRenderDevice Device { get; }
         public Viewport Viewport { get; private set; }
         public bool IsDisposed { get; private set; }
+        public RenderMetrics Metrics { get; private set; }
         private bool IsFrameActive { get; set; }
 
         public void Resize(int width, int height) => SetViewport(new Viewport(0, 0, width, height));

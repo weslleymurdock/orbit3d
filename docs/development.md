@@ -66,6 +66,84 @@ For each stage: inspect current code, read relevant guidance, make the smallest 
 - **Stage 11 — Phase 1 (Windows & Android Skeletal Animation)**: Added backend-neutral `Skeleton3D`, `SkinningData`, `AnimationClip3D`, and `AnimationEvaluator` in `Orbit3D.Engine`, Assimp skeletal/clip import for `assets/Idle.fbx`, `RGBA32F` bone-texture GPU skinning in `Orbit3D.Graphics.Silk`, and `games/3D/AnimationSample/` + `games/3D/AnimationSample.UITests/`.
 - **Stage 11 — Phase 2 (iOS & Mac Catalyst Skeletal Animation)**: Standardized central `MauiVersion` (`11.0.10` in `Directory.Build.props`), added `SceneDelegate.cs` for Apple `UIApplicationSceneManifest` startup in `AnimationSample`, and validated `AnimationSample` + `IosAnimationTests` (6/6 on `iPhone 17 — iOS 27.2`) and `MacCatalystAnimationTests` (7/7 on `macOS 27.2.1` `Apple M4`) directly on the remote macOS host via VS Code Remote - SSH.
 - **Stage 11 — Phase 3 (Windows & Android Final Validation)**: Recovered Windows UI automation using Appium `4.0.0` + `wincore@4.1.2` (`automationName: Wincore`, `SilkSurfaceAutomationPeer`, `windows: invoke`, and `ORBIT3D_SILK_CAPTURE_DIR` readback fallback), passing `WindowsAnimationTests` (5/5), and revalidated `AndroidAnimationTests` (5/5 with `uiautomator2@9.2.1` on `emulator-5554`) against `MauiVersion=11.0.10`.
+- **Stage 12 (Unified Game Runtime and Lifecycle)**: Added backend-neutral `Game`, `IGameHost`, `GameHost`, `GameTime`, `GameRuntimeOptions`, `GameLifecycleState`, `IGameClock`, `IGameUpdateScheduler`, `IGameApplicationLifecycle`, and `SceneGame2D` in `Orbit.Engine`; `IGraphicsRenderSurface`, `GameRenderHost3D`, `Game3D`, `MeshBufferUploader`, and `IRenderer3D.Metrics` in `Orbit3D.Engine`; and `SilkGraphicsRenderSurface` (`surface.CreateRenderSurface()`) in `Orbit3D.Graphics.Silk`. Migrated `games/3D/AnimationSample` (`AnimationGame : Game3D`) and `games/2D/Platformer` (`PlatformerGame : SceneGame2D`) to start and run through `GameHost`.
+
+## Programmatic Unified Game Runtime Usage
+
+### 3D Game (`Game3D` + `GameHost`)
+Gameplay classes inherit from `Game3D` in `Orbit3D.Engine.Graphics` without referencing `Orbit3D.Graphics.Silk`:
+
+```csharp
+public sealed class My3DGame : Game3D
+{
+    private Scene3D? scene;
+    private IRenderPipeline? pipeline;
+
+    protected override Task OnLoadAsync(CancellationToken cancellationToken = default)
+    {
+        scene = new Scene3D { MainCamera = new Camera3D() };
+        SceneView.SetScene(scene);
+        return Task.CompletedTask;
+    }
+
+    protected override void FixedUpdate(GameTime gameTime)
+    {
+        // Deterministic fixed-timestep simulation (default 60 Hz).
+    }
+
+    protected override void Update(GameTime gameTime)
+    {
+        // Variable-step gameplay & animation evaluation using gameTime.ElapsedSeconds.
+    }
+
+    protected override void OnGraphicsDeviceCreated(IRenderDevice device, IRenderer3D renderer)
+    {
+        var shader = device.CreateShaderProgram(new ShaderProgramDescription(ShaderProgramKind.BasicLit));
+        pipeline = device.CreatePipeline(new RenderPipelineDescription(shader));
+        renderer.SetPipeline(pipeline);
+    }
+
+    protected override void OnGraphicsDeviceLost() => pipeline = null;
+
+    protected override void OnRender3D(GameTime gameTime, IRenderDevice device, IRenderer3D renderer)
+    {
+        if (scene is null || pipeline is null) return;
+        renderer.BeginFrame(new System.Numerics.Vector4(0.06f, 0.08f, 0.12f, 1f));
+        renderer.EndFrame();
+    }
+}
+```
+
+At the MAUI page/composition boundary, wire `SilkGraphicsSurface` and `GameHost`:
+
+```csharp
+var game = new My3DGame();
+var scheduler = new DispatcherGameUpdateScheduler(Dispatcher);
+var host = new GameHost(game, new GameRuntimeOptions(), gameClock, scheduler, applicationLifecycle);
+var renderSurface = silkSurface.CreateRenderSurface();
+game.AttachRenderSurface(renderSurface);
+
+await host.InitializeAsync();
+await host.LoadAsync();
+host.Start();
+```
+
+### 2D Game (`SceneGame2D` + `GameHost`)
+2D games reference only `Orbit.Engine` and preserve `GameSceneView -> GraphicsView -> IDrawable -> ICanvas`:
+
+```csharp
+var game = new SceneGame2D(() => serviceProvider.GetRequiredService<FirstScene>(), GameView);
+var host = new GameHost(
+    game,
+    new GameRuntimeOptions { RenderOnScheduledTick = true },
+    gameClock,
+    new DispatcherGameUpdateScheduler(Dispatcher),
+    applicationLifecycle);
+
+await host.StartAsync();
+```
+
+Existing 2D applications using `IGameSceneManager` (`LoadScene`, `Start`, `Pause`, `Stop`, `Complete`, `GameOver`) remain source- and binary-compatible without mandatory migration.
 
 ## Public API
 Public engine APIs require XML documentation. Prefer stable Orbit concepts over third-party implementation details.

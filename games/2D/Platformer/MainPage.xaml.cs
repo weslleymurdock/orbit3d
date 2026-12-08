@@ -1,9 +1,7 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 
 using Orbit.Engine;
 using Orbit.Input;
-
-using Platformer.GameScenes;
 
 namespace Platformer;
 
@@ -12,12 +10,16 @@ public partial class MainPage : ContentPage
     private Orbit.Input.GameController? gameController;
     private readonly Orbit.Input.GameControllerManager gameControllerManager;
     private readonly KeyboardManager keyboardManager;
-    private readonly IGameSceneManager gameSceneManager;
+    private readonly PlatformerGame game;
+    private readonly GameHost gameHost;
     private readonly PlayerStateManager playerStateManager;
     private readonly SettingsService settingsService;
+    private bool runtimeStarted;
 
     public MainPage(
-        IGameSceneManager gameSceneManager,
+        PlatformerGame game,
+        IGameClock gameClock,
+        IGameApplicationLifecycle applicationLifecycle,
         PlayerStateManager playerStateManager,
         SettingsService settingsService,
         Orbit.Input.GameControllerManager gameControllerManager,
@@ -25,21 +27,69 @@ public partial class MainPage : ContentPage
     {
         InitializeComponent();
 
-        this.gameSceneManager = gameSceneManager;
+        this.game = game;
         this.playerStateManager = playerStateManager;
         this.settingsService = settingsService;
         this.gameControllerManager = gameControllerManager;
         this.keyboardManager = keyboardManager;
 
+        var scheduler = new DispatcherGameUpdateScheduler(Dispatcher);
+        gameHost = new GameHost(
+            this.game,
+            new GameRuntimeOptions
+            {
+                FixedTimeStep = GameRuntimeOptions.DefaultFixedTimeStep,
+                TargetFrameTime = TimeSpan.FromMilliseconds(16),
+                RenderOnScheduledTick = true,
+                PauseOnApplicationSuspension = true
+            },
+            gameClock,
+            scheduler,
+            applicationLifecycle);
+        this.game.AttachSurface(GameView);
+
         // TODO: disconnected.
         this.gameControllerManager.GameControllerConnected += OnGameControllerConnected;
         _ = this.gameControllerManager.StartDiscovery();
 
-        gameSceneManager.LoadScene<FirstScene>(GameView);
-        gameSceneManager.Start();
-        
         this.keyboardManager.KeyDown += KeyboardManagerOnKeyDown;
         this.keyboardManager.KeyUp += KeyboardManagerOnKeyUp;
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (!runtimeStarted)
+        {
+            runtimeStarted = true;
+            await gameHost.StartAsync();
+            return;
+        }
+
+        if (gameHost.State == GameLifecycleState.Paused)
+        {
+            gameHost.Resume();
+        }
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        if (gameHost.State == GameLifecycleState.Running)
+        {
+            gameHost.Pause();
+        }
+    }
+
+    protected override void OnHandlerChanging(HandlerChangingEventArgs args)
+    {
+        if (args.NewHandler is null && gameHost.State != GameLifecycleState.Disposed)
+        {
+            game.DetachSurface();
+            gameHost.Dispose();
+        }
+
+        base.OnHandlerChanging(args);
     }
 
     private void KeyboardManagerOnKeyDown(object? sender, KeyboardKeyChangeEventArgs e)

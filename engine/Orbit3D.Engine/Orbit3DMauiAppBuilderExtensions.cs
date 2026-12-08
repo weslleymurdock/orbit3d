@@ -1,14 +1,16 @@
 using Microsoft.Maui.LifecycleEvents;
+using Orbit.Engine;
 
 namespace Orbit3D.Engine;
 
 /// <summary>Registers Orbit3D runtime services and platform initialization with a MAUI application.</summary>
 public static class Orbit3DMauiAppBuilderExtensions
 {
-    /// <summary>Registers Orbit3D services and loads the Assimp native libraries during Android activity creation.</summary>
+    /// <summary>Registers Orbit3D services, unified game runtime lifecycle hooks, and loads the Assimp native libraries during Android activity creation.</summary>
     public static MauiAppBuilder UseOrbit3DEngine(this MauiAppBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.UseOrbitEngine();
 #if ANDROID || IOS || MACCATALYST || WINDOWS
         builder.Services
             .AddSingleton<AssimpModelImporter>()

@@ -419,6 +419,9 @@ public interface IRenderer3D : IDisposable
     /// <summary>Gets whether the renderer has been disposed.</summary>
     bool IsDisposed { get; }
 
+    /// <summary>Gets the most recently collected frame rendering metrics.</summary>
+    RenderMetrics Metrics { get; }
+
     /// <summary>Updates the viewport to the origin and supplied surface dimensions.</summary>
     /// <param name="width">Surface width in pixels; zero suspends rendering.</param>
     /// <param name="height">Surface height in pixels; zero suspends rendering.</param>

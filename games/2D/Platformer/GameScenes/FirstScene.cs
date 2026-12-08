@@ -10,6 +10,9 @@ public class FirstScene : GameScene
 {
     private readonly SettingsService settingsService;
     private readonly IImage tile;
+    private long renderedFrames;
+
+    public long RenderedFrames => Interlocked.Read(ref renderedFrames);
     
     public FirstScene(
         PinkMan pinkMan,
@@ -33,6 +36,7 @@ public class FirstScene : GameScene
 
     public override void Render(ICanvas canvas, RectF dimensions)
     {
+        Interlocked.Increment(ref renderedFrames);
         var columns = dimensions.Width / 64;
         var rows = dimensions.Height / 64;
         

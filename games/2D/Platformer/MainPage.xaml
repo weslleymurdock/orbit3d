@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage 
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -18,15 +18,15 @@
             Grid.Row="1">
             <Button 
                 Text="L" 
-                Width="40"
-                Height="40"
+                WidthRequest="40"
+                HeightRequest="40"
                 Pressed="OnLeftButtonPressed"
                 Released="OnLeftButtonReleased" />
             
             <Button 
                 Text="R" 
-                Width="40"
-                Height="40"
+                WidthRequest="40"
+                HeightRequest="40"
                 Pressed="OnRightButtonPressed" 
                 Released="OnRightButtonReleased" />
         </HorizontalStackLayout>
@@ -48,8 +48,8 @@
             Text="J"
             HorizontalOptions="End"
             VerticalOptions="Start"
-            Width="40"
-            Height="40"
+            WidthRequest="40"
+            HeightRequest="40"
             Pressed="OnJumpButtonPressed" 
             Released="OnJumpButtonReleased"
             Grid.Row="1" />
@@ -58,8 +58,8 @@
             Text="Controllers"
             HorizontalOptions="End"
             VerticalOptions="Start"
-            Width="40"
-            Height="40"
+            WidthRequest="110"
+            HeightRequest="40"
             Clicked="Button_OnClicked"
             Grid.Row="1" />
     </Grid>

@@ -149,24 +149,16 @@ public static class MauiAppBuilderExtensions
                 });
             });
 #elif WINDOWS
-            appLifecycle.AddEvent<WindowsLifecycle.OnLaunched>(
-                "OnLaunched",
-                (Microsoft.UI.Xaml.Application application, Microsoft.UI.Xaml.LaunchActivatedEventArgs args) =>
+            appLifecycle.AddWindows(windows =>
+            {
+                windows.OnWindowCreated(window =>
                 {
-                    var appWindow = Application.Current?.Windows.First();
-
-                    if (appWindow is null)
-                    {
-                        return;
-                    }
-
-                    var window = appWindow.Handler?.PlatformView as Microsoft.Maui.MauiWinUIWindow;
-
-                    if (window is not null)
+                    if (window.Content is not null)
                     {
                         KeyboardManager.Current.AttachKeyboard(window.Content);
                     }
                 });
+            });
 #endif
         });
 

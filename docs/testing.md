@@ -97,6 +97,24 @@ Phase 2 validated the existing `Orbit3D.Engine` skeletal animation runtime and `
 - **Unit & Artifact Tests**: `Orbit.Engine.Tests` (`net11.0`: **2/2**; note `net11.0-windows10.0.19041.0` fails `LoadSceneShouldChangeStateToLoaded` in headless `testhost` with `REGDB_E_CLASSNOTREG` because `GraphicsView` requires an initialized WinUI runtime), `Orbit3D.Engine.Tests` (`net11.0`: **60/60**, `net11.0-windows10.0.19041.0`: **74/74**), and `AnimationSample.UITests` (`Category=Artifact`: **4/4**).
 - **Evidence**: Archived under `artifacts/stage-11/phase-3/{environment,windows,android,unit-tests,regression,summary}/`.
 
+## Stage 12 unified game runtime and lifecycle validation status
+- **Headless Unit & Integration Tests**:
+  - `Orbit.Engine.Tests` (`net11.0`): **12/12 passed** (`UnifiedGameRuntimeTests` + `GameSceneManagerTests`), covering deterministic lifecycle state transitions, idempotency, invalid transitions, initialization/load exceptions and cancellation cleanup, controllable fake-clock variable/fixed updates, sub-step accumulation and `Alpha`, `MaxFixedUpdatesPerFrame` catch-up cap, `MaxElapsedTime` clamping, zero/negative delta protection, pause/resume and app suspension delta exclusion, overlap prevention, render/update independence, 2D `SceneGame2D` integration without a 3D renderer, `DispatcherGameUpdateScheduler`, and legacy `GameSceneManager` compatibility.
+  - `Orbit3D.Engine.Tests` (`net11.0`: **66/66 passed**; `net11.0-windows10.0.19041.0`: **80/80 passed**), including `UnifiedGameRuntime3DTests` verifying assembly reference boundaries (zero Silk/OpenGL references in `Orbit.Engine` or `Orbit3D.Engine`, zero `Orbit3D`/Assimp references in `Orbit.Engine`), 3D `Game3D` operation without a 2D renderer, GPU resource recreation across context loss without losing `GameHost` or `Scene3D` state, `PeriodicTimerGameUpdateScheduler` lifecycle, user-pause preservation across app suspend/resume, and mixed 2D+3D host coordination.
+  - Artifact verification tests: `AnimationSample.UITests` (`Category=Artifact`: **4/4 passed**) and `SilkTriangleSample.UITests` (`Category=Artifact`: **9/9 passed**).
+- **Windows (`net11.0-windows10.0.19041.0`)**:
+  - Release builds succeeded with 0 errors across `Orbit.Engine`, `Orbit.Input`, `Orbit3D.Engine`, `Orbit3D.Graphics.Silk`, `AnimationSample`, `SilkTriangleSample`, and `Platformer`.
+  - Live desktop execution (`SessionId=1`) validated:
+    - **2D `Platformer`** (`PlatformerGame : SceneGame2D` + `GameHost`): created WinUI window (`MainWindowHandle=4918394`), bounded startup fixed-step catch-up (`FixedUpdates=5`), sustained 60 Hz fixed updates and ~50–60 Hz variable updates, and rendered `88+` live `ICanvas` frames through `GameSceneView -> GraphicsView -> IDrawable -> ICanvas`.
+    - **3D `AnimationSample`** (`AnimationGame : Game3D` + `GameHost`): created WinUI window (`MainWindowHandle=2491644`), imported `Idle.fbx` (`88` bones, `240` nodes, `1` clip `mixamo.com`), rendered `16` draw calls / `32,888` triangles on WGL OpenGL 3.3 (`1424x605` viewport), advanced skeletal animation poses via `Update(GameTime)` (verified across distinct FBO captures `frame-t0.png` and `frame-t1.png`), froze `Time` and `PoseHash` during `Pause` and simulated 2-second `suspend-app`/`resume-app` while continuing paused rendering (`Frames=408 -> 517`) with zero post-resume delta spike, and recovered from live WGL context destruction/recreation (`CtxCreations=2`, `CtxLosses=1`, `frame-post-recreate.png`).
+    - **3D `SilkTriangleSample` regression**: created WinUI window (`MainWindowHandle=1574124`) and rendered the Toyota GR Yaris GLB + sidecar PNG (`stage12-win-silk.png`).
+  - Automated Appium Windows (`wincore`) UI test execution is **blocked** on the current Windows workstation because the global `appium` npm CLI is not installed in `C:\Users\wesll\AppData\Roaming\npm\node_modules`.
+- **Android (`net11.0-android`)**:
+  - Debug and Release signed APKs built with **0 errors** for `AnimationSample`, `SilkTriangleSample`, and `Platformer`.
+  - Live Android application execution and Appium `uiautomator2` UI tests are **blocked** on the current Windows workstation because no physical Android device is attached (`adb devices` empty) and the Android Emulator (`emulator.exe` / AVD images) is not installed.
+- **iOS (`net11.0-ios`) & Mac Catalyst (`net11.0-maccatalyst`)**:
+  - **Not executed** from the Windows workspace; Apple builds, simulator/desktop execution, and `xcuitest`/`mac2` Appium UI tests must be run directly on the remote `macOS 27.2` VS Code Remote - SSH workspace.
+
 ## Integration tests
 Where practical, validate Assimp imports, hierarchy conversion, texture resolution and GPU resource creation. Ordinary unit tests must not require a platform graphics device.
 

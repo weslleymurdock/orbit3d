@@ -54,6 +54,39 @@ Use `System.Numerics` where practical.
 ## 2D/3D coexistence
 Do not replace the 2D renderer. Introduce 3D-specific runtime types where semantics differ. Future composition may combine 2D overlays and 3D rendering.
 
+## Stage 12 unified game runtime and lifecycle
+
+### Project placement rationale
+The unified programmatic game runtime is split cleanly along the existing dependency direction (`Orbit3D.Engine -> Orbit.Engine`, with `Orbit.Engine` independent of `Orbit3D.Engine`, `Assimp.MAUI`, and all graphics backends):
+
+1. **Dimension-neutral core runtime & 2D host (`Orbit.Engine`)**:
+   - `Game`, `IGameHost`, `GameHost`, `GameRuntimeOptions`, `GameLifecycleState`, `GameTime`, `IGameClock` (`SystemGameClock`), `IGameUpdateScheduler` (`DispatcherGameUpdateScheduler`, `PeriodicTimerGameUpdateScheduler`, `ManualGameUpdateScheduler`), and `IGameApplicationLifecycle` (`GameApplicationLifecycle`).
+   - Optional 2D integration: `IGameSurface2D` (implemented by `GameSceneView`), `SceneGame2D`, `IFixedUpdate`, and `IGameTimeUpdate`.
+   - Why `Orbit.Engine`: 2D-only games (such as `games/2D/Platformer`) consume `Game`, `GameHost`, and `GameTime` without referencing `Orbit3D.Engine`, `Assimp.MAUI`, or any 3D renderer. Existing `IGameSceneManager` / `GameSceneManager` / `GameState` APIs remain backward-compatible and now use the monotonic `IGameClock` with generation-guarded update scheduling.
+2. **Backend-neutral 3D surface coordination (`Orbit3D.Engine`)**:
+   - `IGraphicsRenderSurface`, `GameRenderHost3D`, `Game3D`, and `MeshBufferUploader`, plus `IRenderer3D.Metrics`.
+   - Why `Orbit3D.Engine`: 3D-only games subclass `Game3D` (or compose `Game` + `GameRenderHost3D`) without creating a `GameScene`, `GameSceneView`, or `ICanvas`. Mixed 2D/3D games coordinate both an `IGameSurface2D` and a `GameRenderHost3D` under one `GameHost` and one `GameTime`.
+3. **Concrete Silk surface adapter (`Orbit3D.Graphics.Silk`)**:
+   - `SilkGraphicsRenderSurface` (`surface.CreateRenderSurface()`) adapts `SilkGraphicsSurface` (`ContextCreated`, `ContextLost`, `SurfaceResized`, `RenderFrame`) to `IGraphicsRenderSurface` at the application composition boundary. Neither `Orbit.Engine` nor `Orbit3D.Engine` references `Silk.NET`.
+
+### Deterministic lifecycle model
+`GameLifecycleState` defines explicit phases distinct from the legacy 2D level-outcome enum `GameState`:
+`Uninitialized -> Initializing -> Initialized -> Loading -> Ready -> Running <-> Paused -> Stopping -> Stopped -> Disposed`
+
+- `InitializeAsync(CancellationToken)`: transitions `Uninitialized -> Initializing -> Initialized` (idempotent when already `Initialized`; rolls back to `Uninitialized` and runs shutdown cleanup on failure or cancellation).
+- `LoadAsync(CancellationToken)`: transitions `Initialized -> Loading -> Ready` (idempotent when already `Ready`; rolls back to `Initialized` and runs unload cleanup on failure or cancellation).
+- `Start()` / `StartAsync(CancellationToken)`: transitions `Ready` (or non-shut-down `Stopped`) to `Running`, anchors the monotonic clock baseline, and activates `IGameUpdateScheduler`.
+- `Pause()` / `Resume()`: halts and restarts gameplay scheduling without accumulating paused wall-clock duration.
+- `Stop()`: halts scheduling through `Stopping -> Stopped` while keeping loaded content available for restart.
+- `ShutdownAsync(CancellationToken)`: stops scheduling, waits for any in-flight update or render callback on external threads to complete, unloads content, and marks `IsShutDown = true` in `Stopped`.
+- `Dispose()` / `DisposeAsync()`: idempotently releases all owned resources and transitions to `Disposed`.
+
+### Timing, update, and rendering separation
+- **Monotonic `GameTime`**: `SystemGameClock` uses `Stopwatch` timestamps (`TimeSpan` units; `DateTime.UtcNow` is never used). `GameTime` is an allocation-free `readonly record struct` exposing `TotalGameTime`, `ElapsedGameTime`, `IsFixedTimeStep`, `IsRunningSlowly`, `FrameCount`, `FixedUpdateCount`, and `Alpha` (`[0, 1]` fixed-step interpolation remainder).
+- **Fixed and variable updates (`IGameHost.Step()`)**: Negative raw deltas are clamped to `TimeSpan.Zero`; long interruptions exceeding `MaxElapsedTime` (default `250 ms`) are clamped and flag `IsRunningSlowly = true`. Fixed updates accumulate clamped elapsed time and execute `0..MaxFixedUpdatesPerFrame` (default `5`) deterministic steps of `FixedTimeStep` (default `1/60 s`) **before** variable `Update(GameTime)`. When `MaxFixedUpdatesPerFrame` is reached, excess accumulated time is dropped to prevent a spiral of death.
+- **Independent rendering & threading (`IGameHost.Render()`)**: Gameplay updates (`Step()`) never invoke GPU commands and rendering (`Render()`) never forces gameplay updates. `GameHost` serializes synchronous `FixedUpdate`/`Update` steps against `Render` callbacks via an internal execution gate so multi-threaded backends (such as Android `GLSurfaceView`'s `GLThread` running alongside UI-thread `DispatcherGameUpdateScheduler` ticks) never race on shared scene or bone-palette state, while all GPU calls execute strictly on the backend's valid graphics context thread. When `RenderWhenPaused` is `true` (default), native surfaces can continue redrawing the current scene during `Paused` (for example on resize or camera orbit) while gameplay time remains frozen.
+- **MAUI lifecycle coordination**: `UseOrbitEngine()` (also invoked by `UseOrbit3DEngine()` and `UseSilkGraphics()`) registers `IGameApplicationLifecycle` idempotently. Platform suspension (`OnPause` on Android, `OnResignActivation`/`DidEnterBackground`/`SceneDidDisconnect` on Apple, hidden window visibility on Windows) pauses running hosts and re-anchors the clock upon resume so resuming never produces an elapsed-time spike, while preserving user-initiated pauses across app background/foreground cycles.
+
 ## Ownership
 CPU asset data and GPU resources have separate lifetimes. Renderer/device owns device-dependent resources. Scene/model references must not accidentally own global resources.
 

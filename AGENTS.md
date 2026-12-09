@@ -45,14 +45,14 @@ This boundary MUST be preserved for all new features, refactors and dependencies
 ## Native development and validation topology
 | Platform | Workspace | Build, execution and UI tests |
 |---|---|---|
-| Windows | Local Windows VS Code | Local Windows |
-| Android | Local Windows VS Code | Local Windows, physical device or emulator |
-| iOS | Windows VS Code via Remote - SSH | Remote macOS workspace |
-| Mac Catalyst | Windows VS Code via Remote - SSH | Remote macOS workspace |
+| Windows | Local Windows VS Code / Antigravity | Local Windows |
+| Android | Local Windows VS Code / Antigravity | Local Windows, physical device or emulator |
+| iOS | Remote macOS workspace (VS Code Remote - SSH or direct SSH) | Remote macOS host |
+| Mac Catalyst | Remote macOS workspace (VS Code Remote - SSH or direct SSH) | Remote macOS host |
 
-Current documented Apple baseline: macOS `27.2`, Apple Silicon M4, .NET SDK `11.0.100`, Xcode `27.2`. Verify installed versions, workloads and simulator availability for each task. Use VS Code Remote - SSH with the repository opened directly on macOS. Do not transfer source archives, stage working trees with TAR/SCP, or run standalone SSH build orchestration.
+Current documented Apple baseline: macOS `27.2`, Apple Silicon M4, .NET SDK `11.0.100`, Xcode `27.2`. Verify installed versions, workloads and simulator availability for each task. Execute Apple builds, simulator/app runs, and UI tests on the remote macOS host either via VS Code Remote - SSH or via direct Windows-to-macOS SSH synchronization and execution when configured (e.g., via `.env`, never committing credentials).
 
-For cross-platform changes, implement/validate Windows and Android on Windows, then iOS and Mac Catalyst on the macOS Remote - SSH workspace. Report evidence per platform. GitHub Actions is helper-only, never validation authority or a stage DoD requirement. Report unavailable targets as blocked/not executed.
+For cross-platform changes, implement/validate Windows and Android on Windows, then iOS and Mac Catalyst on the remote macOS host. Report evidence per platform. GitHub Actions is helper-only, never validation authority or a stage DoD requirement. Report unavailable targets as blocked/not executed.
 
 ## Architecture, assets and performance
 - Keep Orbit-owned public types independent from Assimp and all backend SDKs.

@@ -28,10 +28,9 @@ Orbit3D uses a split-workspace topology where each platform is built, executed, 
 - No remote macOS execution is required for Windows or Android targets.
 
 ### Apple Workflow (iOS and Mac Catalyst)
-- Connect from Windows VS Code to the provisioned **macOS `27.2`** host using **Visual Studio Code Remote - SSH**.
-- Open the repository workspace directly on the remote macOS filesystem and run the agent inside that remote VS Code workspace.
-- Implement Apple-specific code, build with `.NET SDK 11.0.100` and the installed Apple toolchain (confirm exact Xcode/workload versions on the remote host as an environment prerequisite), run the iOS Simulator and Mac Catalyst apps, execute Appium UI tests (`xcuitest` / `mac2`), and inspect screenshots and logs directly on macOS.
-- Do **not** use Windows-to-macOS archive transfers, SCP staging, or remote SSH build-orchestration scripts as a substitute for VS Code Remote - SSH.
+- Connect from Windows to the provisioned **macOS `27.2`** host either using **Visual Studio Code Remote - SSH** or via **direct SSH synchronization and execution** (using local `.env` host connection settings without committing secrets).
+- Verify `.NET SDK 11.0.100`, installed Apple workloads, Xcode version, and available iOS Simulators directly on the remote macOS host.
+- Build `net11.0-ios` and `net11.0-maccatalyst` targets, run the iOS Simulator and Mac Catalyst apps, execute Appium UI tests (`xcuitest` / `mac2`) where available, and inspect screenshots and logs directly from macOS execution.
 
 ### Cross-Platform Changes
 When a change spans both platform groups:
